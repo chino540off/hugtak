@@ -2,7 +2,7 @@
 resolver = "2"
 members = [
     "crates/hugtak-core",
-    "crates/hugtak-macros",
+    "crates/hugtak-core/macros",
 ]
 
 [workspace.package]
@@ -12,4 +12,3 @@ version = "0.1.0"
 
 [workspace.dependencies]
 hugtak-core = { path = "crates/hugtak-core" }
-hugtak-macros = { path = "crates/hugtak-macros" }

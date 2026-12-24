@@ -8,7 +8,7 @@ extern crate self as hugtak_core;
 use std::any::Any;
 use std::sync::{Arc, Mutex, OnceLock, RwLock, Weak};
 
-pub use hugtak_macros::{behavior, node, structure};
+pub use hugtak_core_macros::{behavior, node, structure};
 
 pub type RelationList = RwLock<Vec<RelationRef>>;
 pub type NodeClients = RwLock<Vec<Weak<dyn Structure>>>;

@@ -5,4 +5,4 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
-hugtak-macros = { workspace = true }
+hugtak-core-macros = { path = "macros" }

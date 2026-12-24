@@ -33,7 +33,7 @@ hugtak/
 ├── Cargo.toml
 ├── crates/
 │   ├── hugtak-core/       # graph traits, references, context, placeholders
-│   └── hugtak-macros/     # #[node], #[structure], #[behavior]
+│   │   └── macros/        # internal proc-macro companion for the core API
 └── examples/
     └── model.rs
 ```
