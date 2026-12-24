@@ -1,0 +1,8 @@
+[package]
+name = "hugtak-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+hugtak-macros = { workspace = true }
