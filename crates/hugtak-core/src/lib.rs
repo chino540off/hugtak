@@ -6,7 +6,7 @@
 extern crate self as hugtak_core;
 
 use std::any::Any;
-use std::sync::{Arc, RwLock, Weak};
+use std::sync::{Arc, Mutex, OnceLock, RwLock, Weak};
 
 pub use hugtak_macros::{behavior, node, structure};
 
@@ -59,17 +59,17 @@ pub trait Node: Any + Send + Sync {
 }
 
 pub trait Structure: Any + Send + Sync {
-    fn parent(&self) -> &ParentRef;
+    fn parent(&self) -> &RwLock<Option<ParentRef>>;
     fn children(&self) -> &RelationList;
-    fn other(&self) -> &WeakNodeRef;
+    fn other(&self) -> &RwLock<WeakNodeRef>;
     fn clients(&self) -> &StructureClients;
     fn as_any(&self) -> &dyn Any;
 }
 
 pub trait Behavior: Any + Send + Sync {
-    fn parent(&self) -> &ParentRef;
+    fn parent(&self) -> &RwLock<Option<ParentRef>>;
     fn children(&self) -> &RelationList;
-    fn other(&self) -> &WeakStructureRef;
+    fn other(&self) -> &RwLock<WeakStructureRef>;
     fn as_any(&self) -> &dyn Any;
 }
 
@@ -94,16 +94,16 @@ impl Node for Undefined {
 /// It is context-owned rather than parent-owned, because it is intentionally
 /// shared by any number of behaviors whose target has not been bound yet.
 pub struct Unbound {
-    parent: ParentRef,
+    parent: RwLock<Option<ParentRef>>,
     children: RelationList,
-    other: WeakNodeRef,
+    other: RwLock<WeakNodeRef>,
     clients: StructureClients,
 }
 
 impl Structure for Unbound {
-    fn parent(&self) -> &ParentRef { &self.parent }
+    fn parent(&self) -> &RwLock<Option<ParentRef>> { &self.parent }
     fn children(&self) -> &RelationList { &self.children }
-    fn other(&self) -> &WeakNodeRef { &self.other }
+    fn other(&self) -> &RwLock<WeakNodeRef> { &self.other }
     fn clients(&self) -> &StructureClients { &self.clients }
     fn as_any(&self) -> &dyn Any { self }
 }
@@ -137,9 +137,9 @@ impl Context {
         });
         let undefined_ref: NodeRef = undefined.clone();
         let unbound = Arc::new(Unbound {
-            parent: ParentRef::PlaceholderRoot(Arc::downgrade(&root)),
+            parent: RwLock::new(Some(ParentRef::PlaceholderRoot(Arc::downgrade(&root)))),
             children: RwLock::new(Vec::new()),
-            other: Arc::downgrade(&undefined_ref),
+            other: RwLock::new(Arc::downgrade(&undefined_ref)),
             clients: RwLock::new(Vec::new()),
         });
         Self {
@@ -163,29 +163,181 @@ impl Context {
     }
 }
 
-/// Register a structure as a client of its target node.
-///
-/// Call this together with assigning the structure's `other` field. The
-/// mutation of both sides should be wrapped in a higher-level graph operation
-/// when concurrent graph mutation is introduced.
+/// Serialize graph mutations so forward and reverse links are changed together.
+fn mutation_lock() -> &'static Mutex<()> {
+    static LOCK: OnceLock<Mutex<()>> = OnceLock::new();
+    LOCK.get_or_init(|| Mutex::new(()))
+}
+
+fn relation_parent(relation: &RelationRef) -> &RwLock<Option<ParentRef>> {
+    match relation {
+        RelationRef::Structure(value) => value.parent(),
+        RelationRef::Behavior(value) => value.parent(),
+    }
+}
+
+fn relation_ptr_eq(a: &RelationRef, b: &RelationRef) -> bool {
+    match (a, b) {
+        (RelationRef::Structure(a), RelationRef::Structure(b)) => Arc::ptr_eq(a, b),
+        (RelationRef::Behavior(a), RelationRef::Behavior(b)) => Arc::ptr_eq(a, b),
+        _ => false,
+    }
+}
+
+fn parent_children(parent: &ParentRef) -> Option<&RelationList> {
+    match parent {
+        ParentRef::Node(value) => value.upgrade().map(|v| v.relations()),
+        ParentRef::Structure(value) => value.upgrade().map(|v| v.children()),
+        ParentRef::Behavior(value) => value.upgrade().map(|v| v.children()),
+        ParentRef::PlaceholderRoot(_) => None,
+    }
+}
+
+fn append_child(parent: &ParentRef, relation: RelationRef) -> Result<(), GraphError> {
+    let children = parent_children(parent).ok_or(GraphError::ParentDropped)?;
+    let mut list = children.write().map_err(|_| GraphError::LockPoisoned)?;
+    if list.iter().any(|entry| relation_ptr_eq(entry, &relation)) {
+        return Err(GraphError::AlreadyAttached);
+    }
+    list.push(relation);
+    Ok(())
+}
+
+fn remove_child(parent: &ParentRef, relation: &RelationRef) -> Result<(), GraphError> {
+    let children = parent_children(parent).ok_or(GraphError::ParentDropped)?;
+    children.write().map_err(|_| GraphError::LockPoisoned)?
+        .retain(|entry| !relation_ptr_eq(entry, relation));
+    Ok(())
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum GraphError {
+    AlreadyAttached,
+    NotAttached,
+    ParentDropped,
+    LockPoisoned,
+}
+
+/// Attach a structure to a node. Parent-to-child ownership is strong.
+pub fn attach_structure(parent: &NodeRef, child: &StructureRef) -> Result<(), GraphError> {
+    attach_relation(ParentRef::node(parent), RelationRef::Structure(child.clone()))
+}
+
+/// Attach a relation as a child of a structure.
+pub fn attach_to_structure(parent: &StructureRef, child: RelationRef) -> Result<(), GraphError> {
+    attach_relation(ParentRef::structure(parent), child)
+}
+
+/// Attach a relation as a child of a behavior.
+pub fn attach_to_behavior(parent: &BehaviorRef, child: RelationRef) -> Result<(), GraphError> {
+    attach_relation(ParentRef::behavior(parent), child)
+}
+
+/// Attach a behavior directly to a node.
+pub fn attach_behavior(parent: &NodeRef, child: &BehaviorRef) -> Result<(), GraphError> {
+    attach_relation(ParentRef::node(parent), RelationRef::Behavior(child.clone()))
+}
+
+fn attach_relation(parent: ParentRef, relation: RelationRef) -> Result<(), GraphError> {
+    let _guard = mutation_lock().lock().map_err(|_| GraphError::LockPoisoned)?;
+    let parent_slot = relation_parent(&relation);
+    let mut current = parent_slot.write().map_err(|_| GraphError::LockPoisoned)?;
+    if current.is_some() { return Err(GraphError::AlreadyAttached); }
+    append_child(&parent, relation)?;
+    *current = Some(parent);
+    Ok(())
+}
+
+/// Move an attached or unattached relation to a new parent while keeping both
+/// parent/children sides consistent. The operation is serialized with all
+/// other core graph mutations.
+pub fn reparent_relation(parent: ParentRef, relation: RelationRef) -> Result<(), GraphError> {
+    let _guard = mutation_lock().lock().map_err(|_| GraphError::LockPoisoned)?;
+    let parent_slot = relation_parent(&relation);
+    let mut current = parent_slot.write().map_err(|_| GraphError::LockPoisoned)?;
+    if let Some(old_parent) = current.as_ref() {
+        remove_child(old_parent, &relation)?;
+    }
+    if let Err(error) = append_child(&parent, relation.clone()) {
+        if let Some(old_parent) = current.as_ref() {
+            let _ = append_child(old_parent, relation);
+        }
+        return Err(error);
+    }
+    *current = Some(parent);
+    Ok(())
+}
+
+/// Detach a relation from its current parent. The relation remains alive for its caller.
+pub fn detach_relation(relation: &RelationRef) -> Result<(), GraphError> {
+    let _guard = mutation_lock().lock().map_err(|_| GraphError::LockPoisoned)?;
+    let parent_slot = relation_parent(relation);
+    let mut current = parent_slot.write().map_err(|_| GraphError::LockPoisoned)?;
+    let parent = current.as_ref().ok_or(GraphError::NotAttached)?;
+    remove_child(parent, relation)?;
+    *current = None;
+    Ok(())
+}
+
+fn remove_structure_client(target: &NodeRef, client: &StructureRef) -> Result<(), GraphError> {
+    let weak = Arc::downgrade(client);
+    target.clients().write().map_err(|_| GraphError::LockPoisoned)?
+        .retain(|entry| !Weak::ptr_eq(entry, &weak));
+    Ok(())
+}
+
+fn remove_behavior_client(target: &StructureRef, client: &BehaviorRef) -> Result<(), GraphError> {
+    let weak = Arc::downgrade(client);
+    target.clients().write().map_err(|_| GraphError::LockPoisoned)?
+        .retain(|entry| !Weak::ptr_eq(entry, &weak));
+    Ok(())
+}
+
+/// Change a structure's target and keep `Node.clients` synchronized.
+pub fn set_structure_other(client: &StructureRef, target: &NodeRef) -> Result<(), GraphError> {
+    let _guard = mutation_lock().lock().map_err(|_| GraphError::LockPoisoned)?;
+    let slot = client.other();
+    let mut other = slot.write().map_err(|_| GraphError::LockPoisoned)?;
+    if let Some(old) = other.upgrade() {
+        remove_structure_client(&old, client)?;
+    }
+    let weak = Arc::downgrade(target);
+    let mut clients = target.clients().write().map_err(|_| GraphError::LockPoisoned)?;
+    if !clients.iter().any(|entry| Weak::ptr_eq(entry, &Arc::downgrade(client))) {
+        clients.push(Arc::downgrade(client));
+    }
+    *other = weak;
+    Ok(())
+}
+
+/// Change a behavior's target and keep `Structure.clients` synchronized.
+pub fn set_behavior_other(client: &BehaviorRef, target: &StructureRef) -> Result<(), GraphError> {
+    let _guard = mutation_lock().lock().map_err(|_| GraphError::LockPoisoned)?;
+    let slot = client.other();
+    let mut other = slot.write().map_err(|_| GraphError::LockPoisoned)?;
+    if let Some(old) = other.upgrade() {
+        remove_behavior_client(&old, client)?;
+    }
+    let weak = Arc::downgrade(target);
+    let mut clients = target.clients().write().map_err(|_| GraphError::LockPoisoned)?;
+    if !clients.iter().any(|entry| Weak::ptr_eq(entry, &Arc::downgrade(client))) {
+        clients.push(Arc::downgrade(client));
+    }
+    *other = weak;
+    Ok(())
+}
+
+/// Register a structure as a client of its target node (legacy convenience).
 pub fn register_structure_client(target: &NodeRef, client: &StructureRef) {
-    let mut clients = target.clients().write().expect("node clients lock poisoned");
-    let client_weak = Arc::downgrade(client);
-    if !clients.iter().any(|existing| Weak::ptr_eq(existing, &client_weak)) {
-        clients.push(client_weak);
-    }
+    let _ = set_structure_other(client, target);
 }
 
-/// Register a behavior as a client of its target structure.
+/// Register a behavior as a client of its target structure (legacy convenience).
 pub fn register_behavior_client(target: &StructureRef, client: &BehaviorRef) {
-    let mut clients = target.clients().write().expect("structure clients lock poisoned");
-    let client_weak = Arc::downgrade(client);
-    if !clients.iter().any(|existing| Weak::ptr_eq(existing, &client_weak)) {
-        clients.push(client_weak);
-    }
+    let _ = set_behavior_other(client, target);
 }
 
-/// Remove dead weak client entries. This does not change any `other` field.
+/// Remove dead weak client entries.
 pub fn prune_clients<T: ?Sized>(clients: &RwLock<Vec<Weak<T>>>) {
     clients.write().expect("clients lock poisoned").retain(|client| client.strong_count() > 0);
 }
@@ -193,6 +345,13 @@ pub fn prune_clients<T: ?Sized>(clients: &RwLock<Vec<Weak<T>>>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{node, structure};
+
+    #[node]
+    struct TestNode { name: String }
+
+    #[structure]
+    struct TestStructure { name: String }
 
     #[test]
     fn context_exposes_one_shared_undefined_and_unbound() {
@@ -208,10 +367,42 @@ mod tests {
     }
 
     #[test]
+    fn attaching_updates_parent_and_children() {
+        let n = Arc::new(TestNode { name: "n".into(), relations: RwLock::new(vec![]), clients: RwLock::new(vec![]) });
+        let nr: NodeRef = n.clone();
+        let ctx = Context::new();
+        let s = Arc::new(TestStructure { name: "s".into(), parent: RwLock::new(None), children: RwLock::new(vec![]), other: RwLock::new(Arc::downgrade(&ctx.undefined())), clients: RwLock::new(vec![]) });
+        let sr: StructureRef = s.clone();
+        attach_structure(&nr, &sr).unwrap();
+        assert_eq!(nr.relations().read().unwrap().len(), 1);
+        assert!(sr.parent().read().unwrap().is_some());
+        assert_eq!(attach_structure(&nr, &sr), Err(GraphError::AlreadyAttached));
+        detach_relation(&RelationRef::Structure(sr.clone())).unwrap();
+        assert!(nr.relations().read().unwrap().is_empty());
+        assert!(sr.parent().read().unwrap().is_none());
+    }
+
+    #[test]
+    fn changing_other_keeps_clients_in_sync() {
+        let make_node = || Arc::new(TestNode { name: "n".into(), relations: RwLock::new(vec![]), clients: RwLock::new(vec![]) });
+        let a = make_node(); let b = make_node();
+        let ar: NodeRef = a.clone(); let br: NodeRef = b.clone();
+        let ctx = Context::new();
+        let s = Arc::new(TestStructure { name: "s".into(), parent: RwLock::new(None), children: RwLock::new(vec![]), other: RwLock::new(Arc::downgrade(&ctx.undefined())), clients: RwLock::new(vec![]) });
+        let sr: StructureRef = s.clone();
+        set_structure_other(&sr, &ar).unwrap();
+        assert_eq!(ar.clients().read().unwrap().len(), 1);
+        set_structure_other(&sr, &br).unwrap();
+        assert!(ar.clients().read().unwrap().is_empty());
+        assert_eq!(br.clients().read().unwrap().len(), 1);
+        assert!(sr.other().read().unwrap().upgrade().is_some_and(|v| Arc::ptr_eq(&v, &br)));
+    }
+
+    #[test]
     fn unbound_targets_undefined() {
         let context = Context::new();
         let unbound = context.unbound();
-        let target = unbound.other().upgrade().expect("context owns Undefined");
+        let target = unbound.other().read().unwrap().upgrade().expect("context owns Undefined");
         assert!(context.is_undefined(target.as_ref()));
     }
 }

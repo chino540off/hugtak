@@ -14,7 +14,8 @@ This repository is the first implementation draft of the core architecture.
 - `Behavior` has no `clients`, because no current relation type targets a behavior.
 
 The `other` links and reverse `clients` links are non-owning (`Weak`) references.
-Parent-to-child links are owning (`Arc`) references. No numeric IDs are used.
+Parent-to-child links are owning (`Arc`) references. No numeric IDs are used. Parent
+and target slots are interior-mutable so the core can maintain both directions.
 
 ## Placeholders
 
@@ -70,14 +71,19 @@ This is a foundation, not yet a complete graph runtime:
 1. The context owns the singleton placeholders, but ordinary graph objects are
    currently owned by the application. A future `Graph`/arena owner should
    keep all live nodes and relations alive without introducing IDs.
-2. The helper functions register reverse clients, but assigning `other`, moving
-   a relation between parents, and updating both sides are not yet one atomic
-   operation. These should become controlled `Graph` methods.
-3. Placeholder resolution (replacing all clients of `Undefined` or `Unbound`)
+2. Core attachment functions maintain both parent/children directions:
+   `attach_structure`, `attach_behavior`, `attach_to_structure`,
+   `attach_to_behavior`, `detach_relation`, and `reparent_relation`.
+3. `set_structure_other` and `set_behavior_other` update the forward `other`
+   reference and matching reverse `clients` collection together. Mutations are
+   serialized by a process-wide lock in this initial implementation; a future
+   `Graph` object can narrow that lock to an individual graph.
+4. Placeholder resolution (replacing all clients of `Undefined` or `Unbound`)
    is specified by the model but not implemented yet.
-4. The macros inject fields and trait implementations; they do not yet create
-   constructors or automatically attach relations to parents.
-5. The example and tests should be run with a Rust toolchain before treating
+5. The macros inject fields and trait implementations; constructors are still
+   the caller’s responsibility. Attach and target changes must use the core
+   functions rather than editing the generated fields directly.
+6. The example and tests should be run with a Rust toolchain before treating
    this draft as production-ready.
 
 ## Build
@@ -92,9 +98,9 @@ cargo run --example model
 ## Design invariant
 
 For every relation `R`, if `R.other` points to target `T`, then `R` should occur
-exactly once in `T.clients`. Updating `other` must remove the old reverse link,
-update the forward link, and add the new reverse link as one controlled graph
-operation.
+exactly once in `T.clients`. Updating `other` must remove the old reverse link, update the forward link,
+and add the new reverse link as one controlled graph operation. The provided
+`set_*_other` functions enforce this invariant.
 
 ## Status
 

@@ -45,17 +45,17 @@ fn expand_node(mut item: ItemStruct) -> syn::Result<proc_macro2::TokenStream> {
 }
 
 fn expand_structure(mut item: ItemStruct) -> syn::Result<proc_macro2::TokenStream> {
-    add_field(&mut item, "parent", quote!(::hugtak_core::ParentRef))?;
+    add_field(&mut item, "parent", quote!(::std::sync::RwLock<Option<::hugtak_core::ParentRef>>))?;
     add_field(&mut item, "children", quote!(::hugtak_core::RelationList))?;
-    add_field(&mut item, "other", quote!(::hugtak_core::WeakNodeRef))?;
+    add_field(&mut item, "other", quote!(::std::sync::RwLock<::hugtak_core::WeakNodeRef>))?;
     add_field(&mut item, "clients", quote!(::hugtak_core::StructureClients))?;
     let name = &item.ident;
     Ok(quote! {
         #item
         impl ::hugtak_core::Structure for #name {
-            fn parent(&self) -> &::hugtak_core::ParentRef { &self.parent }
+            fn parent(&self) -> &::std::sync::RwLock<Option<::hugtak_core::ParentRef>> { &self.parent }
             fn children(&self) -> &::hugtak_core::RelationList { &self.children }
-            fn other(&self) -> &::hugtak_core::WeakNodeRef { &self.other }
+            fn other(&self) -> &::std::sync::RwLock<::hugtak_core::WeakNodeRef> { &self.other }
             fn clients(&self) -> &::hugtak_core::StructureClients { &self.clients }
             fn as_any(&self) -> &dyn ::std::any::Any { self }
         }
@@ -63,16 +63,16 @@ fn expand_structure(mut item: ItemStruct) -> syn::Result<proc_macro2::TokenStrea
 }
 
 fn expand_behavior(mut item: ItemStruct) -> syn::Result<proc_macro2::TokenStream> {
-    add_field(&mut item, "parent", quote!(::hugtak_core::ParentRef))?;
+    add_field(&mut item, "parent", quote!(::std::sync::RwLock<Option<::hugtak_core::ParentRef>>))?;
     add_field(&mut item, "children", quote!(::hugtak_core::RelationList))?;
-    add_field(&mut item, "other", quote!(::hugtak_core::WeakStructureRef))?;
+    add_field(&mut item, "other", quote!(::std::sync::RwLock<::hugtak_core::WeakStructureRef>))?;
     let name = &item.ident;
     Ok(quote! {
         #item
         impl ::hugtak_core::Behavior for #name {
-            fn parent(&self) -> &::hugtak_core::ParentRef { &self.parent }
+            fn parent(&self) -> &::std::sync::RwLock<Option<::hugtak_core::ParentRef>> { &self.parent }
             fn children(&self) -> &::hugtak_core::RelationList { &self.children }
-            fn other(&self) -> &::hugtak_core::WeakStructureRef { &self.other }
+            fn other(&self) -> &::std::sync::RwLock<::hugtak_core::WeakStructureRef> { &self.other }
             fn as_any(&self) -> &dyn ::std::any::Any { self }
         }
     })

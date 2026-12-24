@@ -1,4 +1,4 @@
-use hugtak_core::{behavior, node, structure, Context, ParentRef, RelationList, NodeRef};
+use hugtak_core::{behavior, node, structure, Context, NodeRef, RelationList, attach_structure, set_structure_other};
 use std::sync::{Arc, RwLock};
 
 #[node]
@@ -29,14 +29,15 @@ fn main() {
 
     let car = Arc::new(Car {
         brand: "Analytical Engine Motors".into(),
-        parent: ParentRef::node(&person_ref),
+        parent: std::sync::RwLock::new(None),
         children: RelationList::default(),
-        other: Arc::downgrade(&context.undefined()),
+        other: std::sync::RwLock::new(Arc::downgrade(&context.undefined())),
         clients: RwLock::new(Vec::new()),
     });
 
-    // In a complete graph API, construction and reverse-client registration
-    // will be one atomic operation. This example shows the current primitives.
+    let car_ref: hugtak_core::StructureRef = car.clone();
+    attach_structure(&person_ref, &car_ref).expect("attach car to person");
+    set_structure_other(&car_ref, &person_ref).expect("synchronize target and clients");
     let _car = car;
     let _missing_structure = context.unbound();
 }
