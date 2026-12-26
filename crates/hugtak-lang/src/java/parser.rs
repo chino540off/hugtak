@@ -662,6 +662,7 @@ fn parse_java_type(pair: Pair<Rule>) -> JavaType {
     let mut name = String::new();
     let mut arguments = Vec::new();
     let mut array_dimensions = 0;
+    let mut array_annotations = Vec::new();
     let mut annotations = Vec::new();
     for child in pair.into_inner() {
         match child.as_rule() {
@@ -674,7 +675,16 @@ fn parse_java_type(pair: Pair<Rule>) -> JavaType {
                     .map(parse_type_argument)
                     .collect();
             }
-            Rule::array_suffix => array_dimensions += 1,
+            Rule::array_suffix => {
+                array_dimensions += 1;
+                array_annotations.push(
+                    child
+                        .into_inner()
+                        .filter(|p| p.as_rule() == Rule::annotation)
+                        .map(parse_annotation)
+                        .collect(),
+                );
+            }
             _ => {}
         }
     }
@@ -682,6 +692,7 @@ fn parse_java_type(pair: Pair<Rule>) -> JavaType {
         name,
         arguments,
         array_dimensions,
+        array_annotations,
         annotations,
         span: source_span,
     }
