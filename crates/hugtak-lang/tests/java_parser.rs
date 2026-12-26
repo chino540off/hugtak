@@ -1,6 +1,9 @@
 #![cfg(feature = "java")]
 
-use hugtak_lang::java::{parse, ClassMember, Modifier, TypeDeclaration, Visibility};
+use hugtak_lang::java::{
+    parse, parse_with_options, ClassMember, JavaParserOptions, JavaSourceLevel, Modifier,
+    TypeDeclaration, Visibility,
+};
 
 const PERSON: &str = include_str!("corpus/java/person.java");
 
@@ -182,4 +185,47 @@ fn expands_multi_declarator_fields_into_separate_members() {
             "private static final int first = 1, second = 2;"
         );
     }
+}
+
+#[test]
+fn defaults_to_java_25_without_preview_features() {
+    let unit = parse("class Sample {}").unwrap();
+
+    assert_eq!(unit.options.source_level, JavaSourceLevel::JAVA_25);
+    assert!(!unit.options.enable_preview_features);
+}
+
+#[test]
+fn supports_explicit_source_level_and_preview_configuration() {
+    let options = JavaParserOptions {
+        source_level: JavaSourceLevel::JAVA_21,
+        enable_preview_features: true,
+    };
+    let unit = parse_with_options("class Sample {}", &options).unwrap();
+
+    assert_eq!(unit.options, options);
+    assert_eq!(unit.options.source_level.release(), 21);
+    assert!(unit.options.enable_preview_features);
+}
+
+#[test]
+fn validates_supported_java_source_level_range() {
+    assert_eq!(JavaSourceLevel::new(8), Some(JavaSourceLevel::JAVA_8));
+    assert_eq!(JavaSourceLevel::new(25), Some(JavaSourceLevel::JAVA_25));
+    assert_eq!(JavaSourceLevel::new(7), None);
+    assert_eq!(JavaSourceLevel::new(26), None);
+}
+
+#[test]
+fn parse_errors_expose_source_location_and_span() {
+    let source = "class Valid {}\nclass Broken {";
+    let error = parse(source).unwrap_err();
+    let (line, column) = error.line_column();
+    let span = error.span();
+
+    assert!(line >= 2);
+    assert!(column >= 1);
+    assert!(span.start <= source.len());
+    assert!(span.end <= source.len());
+    assert!(!error.message().is_empty());
 }
