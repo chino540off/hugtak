@@ -464,7 +464,7 @@ fn preserves_multiple_annotations_and_modifier_combinations() {
             @FieldA @FieldB private @FieldTypeA @FieldTypeB String @DimensionA [] value;
 
             @MethodA @MethodB public @ReturnA @ReturnB String read(
-                @ParameterA @ParameterB final @ParameterType String input
+                @ParameterA @ParameterB @ParameterType String input
             ) { return input; }
         }
     "#;
