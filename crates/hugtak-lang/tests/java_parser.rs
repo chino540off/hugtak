@@ -12,15 +12,21 @@ fn parses_package_imports_class_fields_and_methods() {
     assert_eq!(unit.imports[0].name, "java.util.List");
     assert!(unit.imports[1].is_wildcard);
 
-    let class = match &unit.types[0] { TypeDeclaration::Class(class) => class };
+    let class = match &unit.types[0] {
+        TypeDeclaration::Class(class) => class,
+    };
     assert_eq!(class.name, "Person");
     assert_eq!(class.visibility, Visibility::Public);
     assert_eq!(class.members.len(), 7);
 
-    let fields: Vec<_> = class.members.iter().filter_map(|m| match m {
-        ClassMember::Field(field) => Some(field),
-        _ => None,
-    }).collect();
+    let fields: Vec<_> = class
+        .members
+        .iter()
+        .filter_map(|m| match m {
+            ClassMember::Field(field) => Some(field),
+            _ => None,
+        })
+        .collect();
     assert_eq!(fields.len(), 3);
     assert_eq!(fields[0].name, "name");
     assert_eq!(fields[0].visibility, Visibility::Private);
@@ -29,10 +35,14 @@ fn parses_package_imports_class_fields_and_methods() {
     assert!(fields[2].modifiers.contains(&Modifier::Static));
     assert!(fields[2].modifiers.contains(&Modifier::Final));
 
-    let methods: Vec<_> = class.members.iter().filter_map(|m| match m {
-        ClassMember::Method(method) => Some(method),
-        _ => None,
-    }).collect();
+    let methods: Vec<_> = class
+        .members
+        .iter()
+        .filter_map(|m| match m {
+            ClassMember::Method(method) => Some(method),
+            _ => None,
+        })
+        .collect();
     assert_eq!(methods.len(), 3);
     assert_eq!(methods[0].name, "getName");
     assert_eq!(methods[0].visibility, Visibility::Public);
@@ -40,10 +50,14 @@ fn parses_package_imports_class_fields_and_methods() {
     assert_eq!(methods[2].visibility, Visibility::Private);
     assert!(methods.iter().all(|method| method.body.is_some()));
 
-    let constructor = class.members.iter().find_map(|m| match m {
-        ClassMember::Constructor(value) => Some(value),
-        _ => None,
-    }).unwrap();
+    let constructor = class
+        .members
+        .iter()
+        .find_map(|m| match m {
+            ClassMember::Constructor(value) => Some(value),
+            _ => None,
+        })
+        .unwrap();
     assert_eq!(constructor.name, "Person");
     assert_eq!(constructor.parameters.len(), 2);
     assert_eq!(constructor.visibility, Visibility::Public);
@@ -55,10 +69,14 @@ fn source_spans_refer_to_original_text() {
     let TypeDeclaration::Class(class) = &unit.types[0];
     let class_text = class.span.as_str(&unit.source.text);
     assert!(class_text.starts_with("public class Person"));
-    let method = class.members.iter().find_map(|member| match member {
-        ClassMember::Method(method) if method.name == "getName" => Some(method),
-        _ => None,
-    }).unwrap();
+    let method = class
+        .members
+        .iter()
+        .find_map(|member| match member {
+            ClassMember::Method(method) if method.name == "getName" => Some(method),
+            _ => None,
+        })
+        .unwrap();
     let body = method.body.unwrap().as_str(&unit.source.text);
     assert!(body.contains("return name;"));
 }
@@ -72,22 +90,34 @@ fn rejects_incomplete_class_declarations() {
 fn parses_package_private_visibility_and_static_imports() {
     let source = include_str!("corpus/java/package_private.java");
     let unit = parse(source).unwrap();
-    let class = match &unit.types[0] { TypeDeclaration::Class(class) => class };
+    let class = match &unit.types[0] {
+        TypeDeclaration::Class(class) => class,
+    };
     assert_eq!(class.visibility, Visibility::PackagePrivate);
-    let field = class.members.iter().find_map(|member| match member {
-        ClassMember::Field(field) => Some(field),
-        _ => None,
-    }).unwrap();
+    let field = class
+        .members
+        .iter()
+        .find_map(|member| match member {
+            ClassMember::Field(field) => Some(field),
+            _ => None,
+        })
+        .unwrap();
     assert_eq!(field.visibility, Visibility::PackagePrivate);
 
     let imports = parse(include_str!("corpus/java/imports.java")).unwrap();
     assert_eq!(imports.imports.len(), 2);
     assert!(imports.imports[1].is_static);
-    let class = match &imports.types[0] { TypeDeclaration::Class(class) => class };
-    let field = class.members.iter().find_map(|member| match member {
-        ClassMember::Field(field) => Some(field),
-        _ => None,
-    }).unwrap();
+    let class = match &imports.types[0] {
+        TypeDeclaration::Class(class) => class,
+    };
+    let field = class
+        .members
+        .iter()
+        .find_map(|member| match member {
+            ClassMember::Field(field) => Some(field),
+            _ => None,
+        })
+        .unwrap();
     assert_eq!(field.type_name, "Map<String, String>");
 }
 
@@ -100,10 +130,14 @@ fn preserves_import_names_starting_with_static_and_trims_type_names() {
     assert!(!unit.imports[0].is_static);
 
     let TypeDeclaration::Class(class) = &unit.types[0];
-    let field = class.members.iter().find_map(|member| match member {
-        ClassMember::Field(field) => Some(field),
-        _ => None,
-    }).unwrap();
+    let field = class
+        .members
+        .iter()
+        .find_map(|member| match member {
+            ClassMember::Field(field) => Some(field),
+            _ => None,
+        })
+        .unwrap();
     assert_eq!(field.type_name, "Map<String, String>");
 }
 
@@ -126,10 +160,14 @@ fn expands_multi_declarator_fields_into_separate_members() {
     let unit = parse(source).unwrap();
     let TypeDeclaration::Class(class) = &unit.types[0];
 
-    let fields: Vec<_> = class.members.iter().filter_map(|member| match member {
-        ClassMember::Field(field) => Some(field),
-        _ => None,
-    }).collect();
+    let fields: Vec<_> = class
+        .members
+        .iter()
+        .filter_map(|member| match member {
+            ClassMember::Field(field) => Some(field),
+            _ => None,
+        })
+        .collect();
 
     assert_eq!(fields.len(), 2);
     assert_eq!(fields[0].name, "first");
@@ -139,6 +177,9 @@ fn expands_multi_declarator_fields_into_separate_members() {
         assert_eq!(field.visibility, Visibility::Private);
         assert!(field.modifiers.contains(&Modifier::Static));
         assert!(field.modifiers.contains(&Modifier::Final));
-        assert_eq!(field.span.as_str(&unit.source.text), "private static final int first = 1, second = 2;");
+        assert_eq!(
+            field.span.as_str(&unit.source.text),
+            "private static final int first = 1, second = 2;"
+        );
     }
 }
