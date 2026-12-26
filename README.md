@@ -135,3 +135,40 @@ and add the new reverse link as one controlled graph operation. The provided
 ## Status
 
 Early architecture draft (`0.1.0`). APIs are expected to evolve.
+
+
+## Language front-ends
+
+The `hugtak-lang` workspace crate contains source-language parsers and depends
+on `hugtak-core`; the core crate remains language-independent. Language support
+is selected with Cargo features. The default feature set is `all`, which enables
+all language features currently available.
+
+The first parser milestone is a deliberately limited Java subset:
+
+- package declarations and ordinary/static imports;
+- class declarations and public/protected/private/package-private visibility;
+- fields, constructors, methods, parameters and common modifiers;
+- balanced method/constructor bodies retained as source spans rather than parsed
+  into expressions.
+
+The original source is retained in the compilation unit, and AST declarations
+carry byte spans into that source. This initial grammar is not a complete Java
+grammar and does not yet support interfaces, enums, records, annotations,
+inheritance, Java generics on declarations, or expression-level parsing.
+
+Examples:
+
+```toml
+# All currently available language parsers (default)
+hugtak-lang = { path = "crates/hugtak-lang" }
+
+# Java only
+hugtak-lang = { path = "crates/hugtak-lang", default-features = false, features = ["java"] }
+```
+
+Run the Java parser tests with:
+
+```sh
+cargo test -p hugtak-lang --features java
+```

@@ -7,8 +7,15 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        command:
+          - cargo test --workspace
+          - cargo test -p hugtak-lang --no-default-features
+          - cargo test -p hugtak-lang --no-default-features --features java
+          - cargo test --workspace --all-features
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - name: Run tests
-        run: cargo test
+      - name: Test
+        run: ${{ matrix.command }}
