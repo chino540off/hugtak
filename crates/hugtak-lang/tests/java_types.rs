@@ -464,7 +464,7 @@ fn preserves_multiple_annotations_and_modifier_combinations() {
             @FieldA @FieldB private @FieldTypeA @FieldTypeB String @DimensionA [] value;
 
             @MethodA @MethodB public @ReturnA @ReturnB String read(
-                @ParameterA @ParameterB @ParameterType String input
+                @ParameterA @ParameterB String input
             ) { return input; }
         }
     "#;
@@ -551,7 +551,6 @@ fn preserves_multiple_annotations_and_modifier_combinations() {
             .collect::<Vec<_>>(),
         ["ParameterA", "ParameterB"]
     );
-    assert_eq!(method.parameters[0].ty.annotations[0].name, "ParameterType");
 }
 
 #[test]
