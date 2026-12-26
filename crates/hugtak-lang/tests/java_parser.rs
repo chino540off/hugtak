@@ -93,7 +93,7 @@ fn parses_package_private_visibility_and_static_imports() {
 
 #[test]
 fn preserves_import_names_starting_with_static_and_trims_type_names() {
-    let source = "import staticFoo.Bar;\\nclass Sample { Map<String, String> values; }";
+    let source = "import staticFoo.Bar;\nclass Sample { Map<String, String> values; }";
     let unit = parse(source).unwrap();
 
     assert_eq!(unit.imports[0].name, "staticFoo.Bar");
