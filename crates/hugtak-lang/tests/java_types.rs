@@ -551,6 +551,18 @@ fn preserves_multiple_annotations_and_modifier_combinations() {
             .collect::<Vec<_>>(),
         ["ParameterA", "ParameterB"]
     );
+    assert_eq!(
+        method.parameters[0].annotations[0]
+            .span
+            .as_str(&unit.source.text),
+        "@ParameterA"
+    );
+    assert_eq!(
+        method.parameters[0].annotations[1]
+            .span
+            .as_str(&unit.source.text),
+        "@ParameterB"
+    );
 }
 
 #[test]
