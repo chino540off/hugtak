@@ -1,0 +1,458 @@
+#![cfg(feature = "java")]
+
+use hugtak_lang::java::{parse, ClassMember, TypeArgument, TypeDeclaration, TypeKind};
+
+#[test]
+fn parses_all_top_level_type_declaration_categories() {
+    let source = r#"
+        class Plain {}
+        interface Contract {}
+        enum State { READY, RUNNING, DONE }
+        record Point(int x, int y) {}
+        @interface Marker { String value(); int count() default 1; }
+    "#;
+    let unit = parse(source).expect("all declaration forms should parse");
+
+    assert_eq!(unit.types.len(), 5);
+    assert_eq!(unit.types[0].kind(), TypeKind::Class);
+    assert_eq!(unit.types[1].kind(), TypeKind::Interface);
+    assert_eq!(unit.types[2].kind(), TypeKind::Enum);
+    assert_eq!(unit.types[3].kind(), TypeKind::Record);
+    assert_eq!(unit.types[4].kind(), TypeKind::Annotation);
+    assert_eq!(
+        unit.types
+            .iter()
+            .map(TypeDeclaration::name)
+            .collect::<Vec<_>>(),
+        ["Plain", "Contract", "State", "Point", "Marker"]
+    );
+
+    let TypeDeclaration::Enum(state) = &unit.types[2] else {
+        panic!("expected enum")
+    };
+    assert_eq!(
+        state
+            .constants
+            .iter()
+            .map(|value| value.name.as_str())
+            .collect::<Vec<_>>(),
+        ["READY", "RUNNING", "DONE"]
+    );
+
+    let TypeDeclaration::Record(point) = &unit.types[3] else {
+        panic!("expected record")
+    };
+    assert_eq!(point.components.len(), 2);
+    assert_eq!(point.components[0].name, "x");
+    assert_eq!(point.components[1].name, "y");
+
+    let TypeDeclaration::Annotation(marker) = &unit.types[4] else {
+        panic!("expected annotation")
+    };
+    assert_eq!(marker.members.len(), 2);
+    assert_eq!(marker.members[1].name, "count");
+    assert!(marker.members[1].default_value.is_some());
+}
+
+#[test]
+fn parses_generic_bounds_wildcards_and_inheritance_clauses() {
+    let source = r#"
+        sealed class Box<T extends Number & Comparable<T>>
+            extends Base<T> implements Serializable permits IntBox {
+            List<? extends T> values;
+        }
+    "#;
+    let unit = parse(source).expect("generic class should parse");
+    let TypeDeclaration::Class(class) = &unit.types[0] else {
+        panic!("expected class")
+    };
+
+    assert_eq!(class.type_parameters.len(), 1);
+    assert_eq!(class.type_parameters[0].name, "T");
+    assert_eq!(class.type_parameters[0].bounds.len(), 2);
+    assert_eq!(class.extends[0].name, "Base");
+    assert_eq!(class.implements[0].name, "Serializable");
+    assert_eq!(class.permits[0].name, "IntBox");
+
+    let field = class
+        .members
+        .iter()
+        .find_map(|member| match member {
+            ClassMember::Field(field) => Some(field),
+            _ => None,
+        })
+        .expect("field should be parsed");
+    assert_eq!(field.type_name, "List<? extends T>");
+}
+
+#[test]
+fn parses_nested_type_declarations_in_source_order() {
+    let source = r#"
+        class Outer {
+            class Inner {}
+            interface NestedContract {}
+            enum NestedState { ON, OFF }
+        }
+    "#;
+    let unit = parse(source).expect("nested declarations should parse");
+    let TypeDeclaration::Class(outer) = &unit.types[0] else {
+        panic!("expected class")
+    };
+    let nested: Vec<_> = outer
+        .members
+        .iter()
+        .filter_map(|member| match member {
+            ClassMember::NestedType(value) => Some(value.as_ref()),
+            _ => None,
+        })
+        .collect();
+
+    assert_eq!(nested.len(), 3);
+    assert_eq!(
+        nested.iter().map(|ty| ty.name()).collect::<Vec<_>>(),
+        ["Inner", "NestedContract", "NestedState"]
+    );
+}
+
+#[test]
+fn parses_structured_generic_field_types() {
+    let source = "class Example { java.util.Map<String, ? super Number>[] values; }";
+    let unit = parse(source).unwrap();
+    let TypeDeclaration::Class(class) = &unit.types[0] else {
+        panic!("expected class")
+    };
+    let field = class
+        .members
+        .iter()
+        .find_map(|member| match member {
+            ClassMember::Field(field) => Some(field),
+            _ => None,
+        })
+        .unwrap();
+
+    assert_eq!(field.type_name, "java.util.Map<String, ? super Number>[]");
+    assert_eq!(field.ty.name, "java.util.Map");
+    assert_eq!(field.ty.array_dimensions, 1);
+    assert_eq!(field.ty.arguments.len(), 2);
+    assert!(matches!(
+        &field.ty.arguments[1],
+        TypeArgument::Wildcard { lower_bound: Some(bound), .. } if bound.name == "Number"
+    ));
+}
+
+#[test]
+fn parses_module_descriptors_and_all_directive_kinds() {
+    use hugtak_lang::java::ModuleDirective;
+
+    let source = r#"
+        open module com.example.app {
+            requires static transitive com.example.logging;
+            requires java.sql;
+            exports com.example.api to com.example.client, com.example.test;
+            opens com.example.internal to com.example.framework;
+            uses com.example.spi.Service;
+            provides com.example.spi.Service with com.example.impl.DefaultService, com.example.impl.FastService;
+        }
+    "#;
+    let unit = parse(source).expect("module descriptor should parse");
+    let module = unit.module.expect("module declaration should be retained");
+    assert_eq!(module.name, "com.example.app");
+    assert!(module.is_open);
+    assert_eq!(module.directives.len(), 6);
+    assert!(matches!(
+        &module.directives[0],
+        ModuleDirective::Requires { module, is_static: true, is_transitive: true, .. }
+            if module == "com.example.logging"
+    ));
+    assert!(matches!(
+        &module.directives[2],
+        ModuleDirective::Exports { package, targets, .. }
+            if package == "com.example.api" && targets == &["com.example.client", "com.example.test"]
+    ));
+    assert!(matches!(
+        &module.directives[3],
+        ModuleDirective::Opens { package, targets, .. }
+            if package == "com.example.internal" && targets == &["com.example.framework"]
+    ));
+    assert!(matches!(
+        &module.directives[4],
+        ModuleDirective::Uses { service, .. } if service == "com.example.spi.Service"
+    ));
+    assert!(matches!(
+        &module.directives[5],
+        ModuleDirective::Provides { service, implementations, .. }
+            if service == "com.example.spi.Service"
+                && implementations == &["com.example.impl.DefaultService", "com.example.impl.FastService"]
+    ));
+}
+
+#[test]
+fn parses_interface_enum_and_record_members_as_structured_nodes() {
+    use hugtak_lang::java::{InterfaceMember, Modifier};
+
+    let source = r#"
+        interface Contract {
+            int VERSION = 1;
+            void execute();
+            default String description() { return "contract"; }
+            class Nested {}
+        }
+        enum State {
+            READY, RUNNING;
+            private int code;
+            public int code() { return 1; }
+        }
+        record Point(int x, int y) {
+            public int sum() { return x + y; }
+        }
+    "#;
+    let unit = parse(source).expect("member declarations should parse");
+
+    let TypeDeclaration::Interface(contract) = &unit.types[0] else {
+        panic!("expected interface");
+    };
+    assert!(contract
+        .members
+        .iter()
+        .any(|member| matches!(member, InterfaceMember::Field(field) if field.name == "VERSION")));
+    assert!(contract.members.iter().any(
+        |member| matches!(member, InterfaceMember::Method(method) if method.name == "execute")
+    ));
+    assert!(contract.members.iter().any(|member| matches!(member, InterfaceMember::Method(method) if method.name == "description" && method.body.is_some() && method.modifiers.contains(&Modifier::Default))));
+    assert!(contract
+        .members
+        .iter()
+        .any(|member| matches!(member, InterfaceMember::NestedType(ty) if ty.name() == "Nested")));
+
+    let TypeDeclaration::Enum(state) = &unit.types[1] else {
+        panic!("expected enum");
+    };
+    assert_eq!(state.constants.len(), 2);
+    assert!(state
+        .members
+        .iter()
+        .any(|member| matches!(member, ClassMember::Field(field) if field.name == "code")));
+    assert!(state
+        .members
+        .iter()
+        .any(|member| matches!(member, ClassMember::Method(method) if method.name == "code")));
+
+    let TypeDeclaration::Record(point) = &unit.types[2] else {
+        panic!("expected record");
+    };
+    assert_eq!(point.components.len(), 2);
+    assert!(point
+        .members
+        .iter()
+        .any(|member| matches!(member, ClassMember::Method(method) if method.name == "sum")));
+}
+
+#[test]
+fn rejects_malformed_module_and_type_declarations() {
+    assert!(parse("module broken { requires ; }").is_err());
+    assert!(parse("interface Broken { void missing( }").is_err());
+    assert!(parse("enum Broken { FIRST, ; int value }").is_err());
+    assert!(parse("record Broken(int value { }").is_err());
+}
+
+#[test]
+fn parses_named_positional_nested_and_array_annotation_values() {
+    use hugtak_lang::java::AnnotationValue;
+
+    let source = r#"
+        @Info("primary", value = "example", tags = {"fast", "safe"}, nested = @Nested(enabled = true))
+        class Annotated {}
+    "#;
+    let unit = parse(source).expect("nested annotation values should parse");
+    let TypeDeclaration::Class(class) = &unit.types[0] else {
+        panic!("expected class");
+    };
+    let annotation = &class.annotations[0];
+    assert_eq!(annotation.name, "Info");
+    assert_eq!(annotation.values.len(), 4);
+    assert!(annotation.values[0].name.is_none());
+    assert!(
+        matches!(&annotation.values[0].value, AnnotationValue::Expression(value) if value == r#""primary""#)
+    );
+    assert_eq!(annotation.values[1].name.as_deref(), Some("value"));
+    assert!(
+        matches!(&annotation.values[2].value, AnnotationValue::Array(values) if values.len() == 2)
+    );
+    assert_eq!(annotation.values[3].name.as_deref(), Some("nested"));
+    assert!(matches!(
+        &annotation.values[3].value,
+        AnnotationValue::Annotation(value) if value.name == "Nested" && value.values.len() == 1
+    ));
+}
+
+#[test]
+fn parses_enum_constant_arguments_bodies_and_record_compact_constructors() {
+    let source = r#"
+        enum Operation {
+            ADD(1) { public int apply() { return 1; } },
+            SUBTRACT(2);
+            public int code() { return 0; }
+        }
+        record Pair(int left, int right) {
+            Pair { if (left < 0) throw new IllegalArgumentException(); }
+        }
+    "#;
+    let unit = parse(source).expect("enum constant bodies and compact constructors should parse");
+
+    let TypeDeclaration::Enum(operation) = &unit.types[0] else {
+        panic!("expected enum");
+    };
+    assert_eq!(operation.constants.len(), 2);
+    assert!(operation.constants[0].arguments.is_some());
+    assert!(operation.constants[0]
+        .members
+        .iter()
+        .any(|member| matches!(member, ClassMember::Method(method) if method.name == "apply")));
+    assert!(operation
+        .members
+        .iter()
+        .any(|member| matches!(member, ClassMember::Method(method) if method.name == "code")));
+
+    let TypeDeclaration::Record(pair) = &unit.types[1] else {
+        panic!("expected record");
+    };
+    assert!(pair.members.iter().any(
+        |member| matches!(member, ClassMember::Constructor(constructor)
+            if constructor.name == "Pair" && constructor.parameters.is_empty() && constructor.body.is_some())
+    ));
+}
+
+#[test]
+fn preserves_annotations_on_members_parameters_and_nested_declarations() {
+    let source = r#"
+        class Service {
+            @FieldTag private String name;
+
+            @MethodTag("lookup")
+            public @Nullable String find(@Named("id") @NonNull java.util.List<@TypeUse String> id) {
+                return id;
+            }
+
+            @ConstructorTag
+            public Service(@Config("primary") String config) {}
+
+            @NestedTag
+            class Nested {}
+        }
+
+        interface Contract {
+            @ApiTag
+            String execute(@RequestTag String request);
+        }
+
+        record Item(@ComponentTag String value) {
+            @CompactTag
+            Item {}
+        }
+
+        @interface Tags {
+            @MemberTag
+            String value() default "default";
+        }
+    "#;
+    let unit = parse(source).expect("declaration and parameter annotations should parse");
+
+    let TypeDeclaration::Class(service) = &unit.types[0] else {
+        panic!("expected class");
+    };
+    let field = service
+        .members
+        .iter()
+        .find_map(|member| match member {
+            ClassMember::Field(field) => Some(field),
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(field.annotations[0].name, "FieldTag");
+    assert!(field.annotations[0]
+        .span
+        .as_str(&unit.source.text)
+        .contains("@FieldTag"));
+
+    let method = service
+        .members
+        .iter()
+        .find_map(|member| match member {
+            ClassMember::Method(method) => Some(method),
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(method.annotations[0].name, "MethodTag");
+    assert!(method.return_type.contains("@Nullable"));
+    assert_eq!(method.return_ty.annotations[0].name, "Nullable");
+    let hugtak_lang::java::TypeArgument::Type(parameter_type) =
+        &method.parameters[0].ty.arguments[0]
+    else {
+        panic!("expected concrete generic parameter type");
+    };
+    assert_eq!(parameter_type.annotations[0].name, "TypeUse");
+    assert_eq!(
+        method.parameters[0]
+            .annotations
+            .iter()
+            .map(|a| a.name.as_str())
+            .collect::<Vec<_>>(),
+        ["Named", "NonNull"]
+    );
+    assert_eq!(method.parameters[0].annotations[0].values[0].name, None);
+    assert_eq!(
+        method.parameters[0].annotations[0]
+            .span
+            .as_str(&unit.source.text),
+        r#"@Named("id")"#
+    );
+
+    let constructor = service
+        .members
+        .iter()
+        .find_map(|member| match member {
+            ClassMember::Constructor(constructor) if constructor.name == "Service" => {
+                Some(constructor)
+            }
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(constructor.annotations[0].name, "ConstructorTag");
+    assert_eq!(constructor.parameters[0].annotations[0].name, "Config");
+
+    let nested = service
+        .members
+        .iter()
+        .find_map(|member| match member {
+            ClassMember::NestedType(ty) if ty.name() == "Nested" => Some(ty),
+            _ => None,
+        })
+        .unwrap();
+    let TypeDeclaration::Class(nested) = nested.as_ref() else {
+        panic!("expected nested class");
+    };
+    assert_eq!(nested.annotations[0].name, "NestedTag");
+
+    let TypeDeclaration::Interface(contract) = &unit.types[1] else {
+        panic!("expected interface");
+    };
+    let hugtak_lang::java::InterfaceMember::Method(api_method) = &contract.members[0] else {
+        panic!("expected interface method");
+    };
+    assert_eq!(api_method.annotations[0].name, "ApiTag");
+    assert_eq!(api_method.parameters[0].annotations[0].name, "RequestTag");
+
+    let TypeDeclaration::Record(item) = &unit.types[2] else {
+        panic!("expected record");
+    };
+    assert_eq!(item.components[0].annotations[0].name, "ComponentTag");
+    let hugtak_lang::java::ClassMember::Constructor(compact) = &item.members[0] else {
+        panic!("expected compact constructor");
+    };
+    assert_eq!(compact.annotations[0].name, "CompactTag");
+
+    let TypeDeclaration::Annotation(tags) = &unit.types[3] else {
+        panic!("expected annotation interface");
+    };
+    assert_eq!(tags.members[0].annotations[0].name, "MemberTag");
+}

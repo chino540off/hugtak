@@ -17,6 +17,7 @@ fn parses_package_imports_class_fields_and_methods() {
 
     let class = match &unit.types[0] {
         TypeDeclaration::Class(class) => class,
+        _ => panic!("expected class declaration"),
     };
     assert_eq!(class.name, "Person");
     assert_eq!(class.visibility, Visibility::Public);
@@ -69,7 +70,9 @@ fn parses_package_imports_class_fields_and_methods() {
 #[test]
 fn source_spans_refer_to_original_text() {
     let unit = parse(PERSON).unwrap();
-    let TypeDeclaration::Class(class) = &unit.types[0];
+    let TypeDeclaration::Class(class) = &unit.types[0] else {
+        panic!("expected class declaration");
+    };
     let class_text = class.span.as_str(&unit.source.text);
     assert!(class_text.starts_with("public class Person"));
     let method = class
@@ -95,6 +98,7 @@ fn parses_package_private_visibility_and_static_imports() {
     let unit = parse(source).unwrap();
     let class = match &unit.types[0] {
         TypeDeclaration::Class(class) => class,
+        _ => panic!("expected class declaration"),
     };
     assert_eq!(class.visibility, Visibility::PackagePrivate);
     let field = class
@@ -112,6 +116,7 @@ fn parses_package_private_visibility_and_static_imports() {
     assert!(imports.imports[1].is_static);
     let class = match &imports.types[0] {
         TypeDeclaration::Class(class) => class,
+        _ => panic!("expected class declaration"),
     };
     let field = class
         .members
@@ -132,7 +137,9 @@ fn preserves_import_names_starting_with_static_and_trims_type_names() {
     assert_eq!(unit.imports[0].name, "staticFoo.Bar");
     assert!(!unit.imports[0].is_static);
 
-    let TypeDeclaration::Class(class) = &unit.types[0];
+    let TypeDeclaration::Class(class) = &unit.types[0] else {
+        panic!("expected class declaration");
+    };
     let field = class
         .members
         .iter()
@@ -161,7 +168,9 @@ fn parses_additional_raw_java_corpus_files() {
 fn expands_multi_declarator_fields_into_separate_members() {
     let source = "class Example { private static final int first = 1, second = 2; }";
     let unit = parse(source).unwrap();
-    let TypeDeclaration::Class(class) = &unit.types[0];
+    let TypeDeclaration::Class(class) = &unit.types[0] else {
+        panic!("expected class declaration");
+    };
 
     let fields: Vec<_> = class
         .members

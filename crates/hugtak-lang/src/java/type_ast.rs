@@ -1,0 +1,173 @@
+use super::ast::{ClassMember, Modifier, SourceSpan, Visibility};
+
+/// The declaration category of a Java type.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TypeKind {
+    Class,
+    Interface,
+    Enum,
+    Record,
+    Annotation,
+}
+
+/// A structured Java type, including generic arguments and array dimensions.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct JavaType {
+    pub name: String,
+    pub arguments: Vec<TypeArgument>,
+    pub array_dimensions: usize,
+    pub annotations: Vec<Annotation>,
+    pub span: SourceSpan,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TypeArgument {
+    Type(JavaType),
+    Wildcard {
+        upper_bound: Option<Box<JavaType>>,
+        lower_bound: Option<Box<JavaType>>,
+        annotations: Vec<Annotation>,
+        span: SourceSpan,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TypeParameter {
+    pub name: String,
+    pub bounds: Vec<JavaType>,
+    pub annotations: Vec<Annotation>,
+    pub span: SourceSpan,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Annotation {
+    pub name: String,
+    /// Original argument-list contents, retained for source fidelity.
+    pub arguments: Option<String>,
+    /// Parsed positional and named annotation arguments.
+    pub values: Vec<AnnotationArgument>,
+    pub span: SourceSpan,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AnnotationArgument {
+    pub name: Option<String>,
+    pub value: AnnotationValue,
+    pub span: SourceSpan,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AnnotationValue {
+    Annotation(Box<Annotation>),
+    Array(Vec<AnnotationValue>),
+    Expression(String),
+}
+
+/// Common header information shared by Java type declarations.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TypeHeader {
+    pub name: String,
+    pub visibility: Visibility,
+    pub modifiers: Vec<Modifier>,
+    pub type_parameters: Vec<TypeParameter>,
+    pub extends: Vec<JavaType>,
+    pub implements: Vec<JavaType>,
+    pub permits: Vec<JavaType>,
+    pub annotations: Vec<Annotation>,
+    pub span: SourceSpan,
+}
+
+/// An interface declaration, including nested types and members.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InterfaceDeclaration {
+    pub header: TypeHeader,
+    pub members: Vec<InterfaceMember>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum InterfaceMember {
+    Field(super::ast::FieldDeclaration),
+    Method(super::ast::MethodDeclaration),
+    NestedType(Box<TypeDeclaration>),
+}
+
+/// An enum declaration. Enum constants retain their source spans and names.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EnumDeclaration {
+    pub header: TypeHeader,
+    pub constants: Vec<EnumConstant>,
+    pub members: Vec<ClassMember>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EnumConstant {
+    pub name: String,
+    pub annotations: Vec<Annotation>,
+    pub arguments: Option<SourceSpan>,
+    pub members: Vec<ClassMember>,
+    pub span: SourceSpan,
+}
+
+/// A record declaration with structured record components.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RecordDeclaration {
+    pub header: TypeHeader,
+    pub components: Vec<RecordComponent>,
+    pub members: Vec<ClassMember>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RecordComponent {
+    pub name: String,
+    pub ty: JavaType,
+    pub annotations: Vec<Annotation>,
+    pub span: SourceSpan,
+}
+
+/// An annotation interface declaration.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AnnotationDeclaration {
+    pub header: TypeHeader,
+    pub members: Vec<AnnotationMember>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AnnotationMember {
+    pub name: String,
+    pub annotations: Vec<Annotation>,
+    pub return_type: JavaType,
+    pub default_value: Option<SourceSpan>,
+    pub span: SourceSpan,
+}
+
+/// All Java type declaration forms represented by the parser.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TypeDeclaration {
+    Class(super::ast::ClassDeclaration),
+    Interface(InterfaceDeclaration),
+    Enum(EnumDeclaration),
+    Record(RecordDeclaration),
+    Annotation(AnnotationDeclaration),
+}
+
+impl TypeDeclaration {
+    pub fn kind(&self) -> TypeKind {
+        match self {
+            Self::Class(_) => TypeKind::Class,
+            Self::Interface(_) => TypeKind::Interface,
+            Self::Enum(_) => TypeKind::Enum,
+            Self::Record(_) => TypeKind::Record,
+            Self::Annotation(_) => TypeKind::Annotation,
+        }
+    }
+
+    pub fn name(&self) -> &str {
+        match self {
+            Self::Class(value) => &value.name,
+            Self::Interface(value) => &value.header.name,
+            Self::Enum(value) => &value.header.name,
+            Self::Record(value) => &value.header.name,
+            Self::Annotation(value) => &value.header.name,
+        }
+    }
+}

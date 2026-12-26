@@ -15,7 +15,6 @@ struct JavaGrammar;
 pub struct JavaParseError(pest::error::Error<Rule>);
 
 impl JavaParseError {
-    /// Return the half-open byte range associated with the parse failure.
     pub fn span(&self) -> SourceSpan {
         match &self.0.location {
             InputLocation::Pos(position) => SourceSpan {
@@ -29,7 +28,6 @@ impl JavaParseError {
         }
     }
 
-    /// Return the one-based line and column of the parse failure.
     pub fn line_column(&self) -> (usize, usize) {
         match &self.0.line_col {
             LineColLocation::Pos(position) => *position,
@@ -37,7 +35,6 @@ impl JavaParseError {
         }
     }
 
-    /// Return the human-readable parser diagnostic.
     pub fn message(&self) -> String {
         self.0.to_string()
     }
@@ -51,19 +48,10 @@ impl std::fmt::Display for JavaParseError {
 
 impl std::error::Error for JavaParseError {}
 
-/// Parse the initial Java subset supported by Hugtak using default options.
-///
-/// The default source level is Java 25 and preview features are disabled.
 pub fn parse(source: &str) -> Result<CompilationUnit, JavaParseError> {
     parse_with_options(source, &JavaParserOptions::default())
 }
 
-/// Parse Java source with an explicit language configuration.
-///
-/// The selected options are retained on the resulting compilation unit.
-/// Syntax added in later milestones will be gated by the source level and
-/// preview setting; the current grammar still accepts only its implemented
-/// Java subset.
 pub fn parse_with_options(
     source: &str,
     options: &JavaParserOptions,
@@ -74,13 +62,21 @@ pub fn parse_with_options(
         .expect("a successful compilation unit has a root pair");
     let mut package = None;
     let mut imports = Vec::new();
+    let mut module = None;
     let mut types = Vec::new();
 
     for pair in root.into_inner() {
         match pair.as_rule() {
             Rule::package_decl => package = Some(parse_package(pair)),
+            Rule::module_decl => module = Some(parse_module(pair)),
             Rule::import_decl => imports.push(parse_import(pair)),
-            Rule::class_decl => types.push(TypeDeclaration::Class(parse_class(pair))),
+            Rule::class_decl
+            | Rule::interface_decl
+            | Rule::enum_decl
+            | Rule::record_decl
+            | Rule::annotation_decl => {
+                types.push(parse_type_declaration(pair));
+            }
             _ => {}
         }
     }
@@ -90,6 +86,7 @@ pub fn parse_with_options(
         options: *options,
         package,
         imports,
+        module,
         types,
     })
 }
@@ -133,36 +130,389 @@ fn parse_import(pair: Pair<Rule>) -> ImportDeclaration {
     }
 }
 
-fn parse_class(pair: Pair<Rule>) -> ClassDeclaration {
+fn parse_module(pair: Pair<Rule>) -> ModuleDeclaration {
     let source_span = span(&pair);
+    let is_open = pair.as_str().trim_start().starts_with("open module");
     let mut name = String::new();
-    let mut visibility = Visibility::PackagePrivate;
-    let mut modifiers = Vec::new();
-    let mut members = Vec::new();
-
+    let mut directives = Vec::new();
     for child in pair.into_inner() {
         match child.as_rule() {
-            Rule::modifiers => (visibility, modifiers) = parse_modifiers(child),
-            Rule::identifier => name = child.as_str().to_owned(),
-            Rule::class_body => {
-                for member in child.into_inner() {
-                    if member.as_rule() == Rule::class_member {
-                        if let Some(parsed) = parse_member(member) {
-                            members.extend(parsed);
+            Rule::qualified_name if name.is_empty() => name = child.as_str().to_owned(),
+            Rule::module_directive => {
+                let directive_span = span(&child);
+                let raw = child.as_str().to_owned();
+                let directive_pair = child.into_inner().next();
+                let kind = directive_pair.as_ref().map(|p| p.as_rule());
+                let names: Vec<String> = directive_pair
+                    .map(|directive| {
+                        directive
+                            .into_inner()
+                            .filter(|p| p.as_rule() == Rule::qualified_name)
+                            .map(|p| p.as_str().to_owned())
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let directive = match kind {
+                    Some(Rule::requires_directive) => ModuleDirective::Requires {
+                        module: names.first().cloned().unwrap_or_default(),
+                        is_static: raw.split_whitespace().any(|v| v == "static"),
+                        is_transitive: raw.split_whitespace().any(|v| v == "transitive"),
+                        span: directive_span,
+                    },
+                    Some(Rule::exports_directive) => ModuleDirective::Exports {
+                        package: names.first().cloned().unwrap_or_default(),
+                        targets: names.into_iter().skip(1).collect(),
+                        span: directive_span,
+                    },
+                    Some(Rule::opens_directive) => ModuleDirective::Opens {
+                        package: names.first().cloned().unwrap_or_default(),
+                        targets: names.into_iter().skip(1).collect(),
+                        span: directive_span,
+                    },
+                    Some(Rule::uses_directive) => ModuleDirective::Uses {
+                        service: names.first().cloned().unwrap_or_default(),
+                        span: directive_span,
+                    },
+                    Some(Rule::provides_directive) => ModuleDirective::Provides {
+                        service: names.first().cloned().unwrap_or_default(),
+                        implementations: names.into_iter().skip(1).collect(),
+                        span: directive_span,
+                    },
+                    _ => continue,
+                };
+                directives.push(directive);
+            }
+            _ => {}
+        }
+    }
+    ModuleDeclaration {
+        name,
+        is_open,
+        directives,
+        span: source_span,
+    }
+}
+fn parse_type_declaration(pair: Pair<Rule>) -> TypeDeclaration {
+    match pair.as_rule() {
+        Rule::class_decl => TypeDeclaration::Class(parse_class(pair)),
+        Rule::interface_decl => {
+            let header = parse_type_header(&pair);
+            let members = pair
+                .clone()
+                .into_inner()
+                .find(|p| p.as_rule() == Rule::interface_body)
+                .map(|body| {
+                    body.into_inner()
+                        .filter(|p| p.as_rule() == Rule::interface_member)
+                        .flat_map(parse_interface_member)
+                        .collect()
+                })
+                .unwrap_or_default();
+            TypeDeclaration::Interface(InterfaceDeclaration { header, members })
+        }
+        Rule::enum_decl => {
+            let header = parse_type_header(&pair);
+            let mut constants = Vec::new();
+            let mut members = Vec::new();
+            if let Some(body) = pair
+                .clone()
+                .into_inner()
+                .find(|p| p.as_rule() == Rule::enum_body)
+            {
+                for child in body.into_inner() {
+                    match child.as_rule() {
+                        Rule::enum_constants => {
+                            for item in child
+                                .into_inner()
+                                .filter(|p| p.as_rule() == Rule::enum_constant)
+                            {
+                                let item_span = span(&item);
+                                let mut name = String::new();
+                                let mut annotations = Vec::new();
+                                let mut arguments = None;
+                                let mut constant_members = Vec::new();
+                                for part in item.into_inner() {
+                                    match part.as_rule() {
+                                        Rule::identifier => name = part.as_str().to_owned(),
+                                        Rule::annotation => {
+                                            annotations.push(parse_annotation(part))
+                                        }
+                                        Rule::enum_arguments => arguments = Some(span(&part)),
+                                        Rule::class_body => {
+                                            constant_members = part
+                                                .into_inner()
+                                                .filter(|p| p.as_rule() == Rule::class_member)
+                                                .flat_map(|p| parse_member(p).unwrap_or_default())
+                                                .collect();
+                                        }
+                                        _ => {}
+                                    }
+                                }
+                                constants.push(EnumConstant {
+                                    name,
+                                    annotations,
+                                    arguments,
+                                    members: constant_members,
+                                    span: item_span,
+                                });
+                            }
                         }
+                        Rule::class_member => {
+                            if let Some(parsed) = parse_member(child) {
+                                members.extend(parsed);
+                            }
+                        }
+                        _ => {}
                     }
                 }
+            }
+            TypeDeclaration::Enum(EnumDeclaration {
+                header,
+                constants,
+                members,
+            })
+        }
+        Rule::record_decl => {
+            let header = parse_type_header(&pair);
+            let mut components = Vec::new();
+            let mut members = Vec::new();
+            for child in pair.clone().into_inner() {
+                match child.as_rule() {
+                    Rule::record_components => {
+                        components = child
+                            .into_inner()
+                            .filter(|p| p.as_rule() == Rule::record_component)
+                            .map(parse_record_component)
+                            .collect()
+                    }
+                    Rule::class_body => {
+                        members = child
+                            .into_inner()
+                            .filter(|p| p.as_rule() == Rule::class_member)
+                            .flat_map(|p| parse_member(p).unwrap_or_default())
+                            .collect();
+                    }
+                    _ => {}
+                }
+            }
+            TypeDeclaration::Record(RecordDeclaration {
+                header,
+                components,
+                members,
+            })
+        }
+        Rule::annotation_decl => {
+            let header = parse_type_header(&pair);
+            let members = pair
+                .clone()
+                .into_inner()
+                .find(|p| p.as_rule() == Rule::annotation_body)
+                .map(|body| {
+                    body.into_inner()
+                        .filter(|p| p.as_rule() == Rule::annotation_member)
+                        .map(parse_annotation_member)
+                        .collect()
+                })
+                .unwrap_or_default();
+            TypeDeclaration::Annotation(AnnotationDeclaration { header, members })
+        }
+        _ => unreachable!("only type declaration rules are passed here"),
+    }
+}
+
+fn parse_type_header(pair: &Pair<Rule>) -> TypeHeader {
+    let mut visibility = Visibility::PackagePrivate;
+    let mut modifiers = Vec::new();
+    let mut name = String::new();
+    let mut type_parameters = Vec::new();
+    let mut extends = Vec::new();
+    let mut implements = Vec::new();
+    let mut permits = Vec::new();
+    let mut annotations = Vec::new();
+
+    for child in pair.clone().into_inner() {
+        match child.as_rule() {
+            Rule::modifiers => (visibility, modifiers) = parse_modifiers(child),
+            Rule::annotation => annotations.push(parse_annotation(child)),
+            Rule::identifier => name = child.as_str().to_owned(),
+            Rule::type_parameters => type_parameters = parse_type_parameters(child),
+            Rule::class_extends | Rule::interface_extends => {
+                extends.extend(
+                    child
+                        .into_inner()
+                        .filter(|p| p.as_rule() == Rule::type_name)
+                        .map(parse_java_type),
+                );
+            }
+            Rule::class_implements | Rule::enum_implements | Rule::record_implements => {
+                implements.extend(
+                    child
+                        .into_inner()
+                        .filter(|p| p.as_rule() == Rule::type_list)
+                        .flat_map(|list| list.into_inner())
+                        .filter(|p| p.as_rule() == Rule::type_name)
+                        .map(parse_java_type),
+                );
+            }
+            Rule::class_permits => {
+                permits.extend(
+                    child
+                        .into_inner()
+                        .filter(|p| p.as_rule() == Rule::type_list)
+                        .flat_map(|list| list.into_inner())
+                        .filter(|p| p.as_rule() == Rule::type_name)
+                        .map(parse_java_type),
+                );
             }
             _ => {}
         }
     }
 
-    ClassDeclaration {
+    TypeHeader {
         name,
         visibility,
         modifiers,
+        type_parameters,
+        extends,
+        implements,
+        permits,
+        annotations,
+        span: span(pair),
+    }
+}
+
+fn parse_interface_member(pair: Pair<Rule>) -> Vec<InterfaceMember> {
+    let source_span = span(&pair);
+    let mut visibility = Visibility::PackagePrivate;
+    let mut modifiers = Vec::new();
+    let mut annotations = Vec::new();
+    let mut declaration = None;
+    for child in pair.into_inner() {
+        match child.as_rule() {
+            Rule::modifiers => (visibility, modifiers) = parse_modifiers(child),
+            Rule::annotation => annotations.push(parse_annotation(child)),
+            Rule::field_decl
+            | Rule::method_decl
+            | Rule::class_decl
+            | Rule::interface_decl
+            | Rule::enum_decl
+            | Rule::record_decl
+            | Rule::annotation_decl => declaration = Some(child),
+            _ => {}
+        }
+    }
+    let Some(declaration) = declaration else {
+        return Vec::new();
+    };
+    match declaration.as_rule() {
+        Rule::class_decl
+        | Rule::interface_decl
+        | Rule::enum_decl
+        | Rule::record_decl
+        | Rule::annotation_decl => {
+            let mut ty = parse_type_declaration(declaration);
+            prepend_type_annotations(&mut ty, annotations);
+            vec![InterfaceMember::NestedType(Box::new(ty))]
+        }
+        Rule::method_decl => {
+            let mut return_type = String::new();
+            let mut return_ty = None;
+            let mut name = String::new();
+            let mut parameters = Vec::new();
+            let mut body = None;
+            for child in declaration.into_inner() {
+                match child.as_rule() {
+                    Rule::type_name => {
+                        return_type = child.as_str().trim().to_owned();
+                        return_ty = Some(parse_java_type(child));
+                    }
+                    Rule::identifier => name = child.as_str().to_owned(),
+                    Rule::formal_parameters => parameters = parse_parameters(child),
+                    Rule::block => body = Some(span(&child)),
+                    _ => {}
+                }
+            }
+            vec![InterfaceMember::Method(MethodDeclaration {
+                name,
+                annotations: annotations.clone(),
+                return_type,
+                return_ty: return_ty.expect("interface method has a return type"),
+                parameters,
+                visibility,
+                modifiers,
+                body,
+                span: source_span,
+            })]
+        }
+        Rule::field_decl => {
+            let mut ty = None;
+            let mut type_name = String::new();
+            let mut fields = Vec::new();
+            for child in declaration.into_inner() {
+                match child.as_rule() {
+                    Rule::type_name => {
+                        type_name = child.as_str().trim().to_owned();
+                        ty = Some(parse_java_type(child));
+                    }
+                    Rule::variable_declarator => {
+                        if let Some(name) = child
+                            .into_inner()
+                            .find(|p| p.as_rule() == Rule::identifier)
+                            .map(|p| p.as_str().to_owned())
+                        {
+                            fields.push(InterfaceMember::Field(FieldDeclaration {
+                                name,
+                                type_name: type_name.clone(),
+                                ty: ty.clone().unwrap(),
+                                annotations: annotations.clone(),
+                                visibility,
+                                modifiers: modifiers.clone(),
+                                span: source_span,
+                            }));
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            fields
+        }
+        _ => Vec::new(),
+    }
+}
+fn prepend_type_annotations(ty: &mut TypeDeclaration, annotations: Vec<Annotation>) {
+    match ty {
+        TypeDeclaration::Class(value) => value.annotations.splice(0..0, annotations),
+        TypeDeclaration::Interface(value) => value.header.annotations.splice(0..0, annotations),
+        TypeDeclaration::Enum(value) => value.header.annotations.splice(0..0, annotations),
+        TypeDeclaration::Record(value) => value.header.annotations.splice(0..0, annotations),
+        TypeDeclaration::Annotation(value) => value.header.annotations.splice(0..0, annotations),
+    };
+}
+
+fn parse_class(pair: Pair<Rule>) -> ClassDeclaration {
+    let header = parse_type_header(&pair);
+    let mut members = Vec::new();
+    if let Some(body) = pair.into_inner().find(|p| p.as_rule() == Rule::class_body) {
+        for member in body
+            .into_inner()
+            .filter(|p| p.as_rule() == Rule::class_member)
+        {
+            if let Some(parsed) = parse_member(member) {
+                members.extend(parsed);
+            }
+        }
+    }
+    ClassDeclaration {
+        name: header.name,
+        visibility: header.visibility,
+        modifiers: header.modifiers,
+        type_parameters: header.type_parameters,
+        extends: header.extends,
+        implements: header.implements,
+        permits: header.permits,
+        annotations: header.annotations,
         members,
-        span: source_span,
+        span: header.span,
     }
 }
 
@@ -170,26 +520,47 @@ fn parse_member(pair: Pair<Rule>) -> Option<Vec<ClassMember>> {
     let source_span = span(&pair);
     let mut visibility = Visibility::PackagePrivate;
     let mut modifiers = Vec::new();
+    let mut annotations = Vec::new();
     let mut declaration = None;
 
     for child in pair.into_inner() {
         match child.as_rule() {
             Rule::modifiers => (visibility, modifiers) = parse_modifiers(child),
-            Rule::field_decl | Rule::method_decl | Rule::constructor_decl => {
-                declaration = Some(child)
-            }
+            Rule::annotation => annotations.push(parse_annotation(child)),
+            Rule::field_decl
+            | Rule::method_decl
+            | Rule::constructor_decl
+            | Rule::compact_constructor_decl
+            | Rule::class_decl
+            | Rule::interface_decl
+            | Rule::enum_decl
+            | Rule::record_decl
+            | Rule::annotation_decl => declaration = Some(child),
             _ => {}
         }
     }
 
     let declaration = declaration?;
     match declaration.as_rule() {
+        Rule::class_decl
+        | Rule::interface_decl
+        | Rule::enum_decl
+        | Rule::record_decl
+        | Rule::annotation_decl => {
+            let mut ty = parse_type_declaration(declaration);
+            prepend_type_annotations(&mut ty, annotations);
+            Some(vec![ClassMember::NestedType(Box::new(ty))])
+        }
         Rule::field_decl => {
             let mut type_name = String::new();
+            let mut field_type = None;
             let mut fields = Vec::new();
             for child in declaration.into_inner() {
                 match child.as_rule() {
-                    Rule::type_name => type_name = child.as_str().trim().to_owned(),
+                    Rule::type_name => {
+                        type_name = child.as_str().trim().to_owned();
+                        field_type = Some(parse_java_type(child));
+                    }
                     Rule::variable_declarator => {
                         let name = child
                             .into_inner()
@@ -198,6 +569,8 @@ fn parse_member(pair: Pair<Rule>) -> Option<Vec<ClassMember>> {
                         fields.push(ClassMember::Field(FieldDeclaration {
                             name,
                             type_name: type_name.clone(),
+                            ty: field_type.clone().expect("field declaration has a type"),
+                            annotations: annotations.clone(),
                             visibility,
                             modifiers: modifiers.clone(),
                             span: source_span,
@@ -210,12 +583,16 @@ fn parse_member(pair: Pair<Rule>) -> Option<Vec<ClassMember>> {
         }
         Rule::method_decl => {
             let mut return_type = String::new();
+            let mut return_ty = None;
             let mut method_name = String::new();
             let mut parameters = Vec::new();
             let mut body = None;
             for child in declaration.into_inner() {
                 match child.as_rule() {
-                    Rule::type_name => return_type = child.as_str().trim().to_owned(),
+                    Rule::type_name => {
+                        return_type = child.as_str().trim().to_owned();
+                        return_ty = Some(parse_java_type(child));
+                    }
                     Rule::identifier => method_name = child.as_str().to_owned(),
                     Rule::formal_parameters => parameters = parse_parameters(child),
                     Rule::block => body = Some(span(&child)),
@@ -224,8 +601,30 @@ fn parse_member(pair: Pair<Rule>) -> Option<Vec<ClassMember>> {
             }
             Some(vec![ClassMember::Method(MethodDeclaration {
                 name: method_name,
+                annotations: annotations.clone(),
                 return_type,
+                return_ty: return_ty.expect("method has a return type"),
                 parameters,
+                visibility,
+                modifiers,
+                body,
+                span: source_span,
+            })])
+        }
+        Rule::compact_constructor_decl => {
+            let mut constructor_name = String::new();
+            let mut body = None;
+            for child in declaration.into_inner() {
+                match child.as_rule() {
+                    Rule::identifier => constructor_name = child.as_str().to_owned(),
+                    Rule::block => body = Some(span(&child)),
+                    _ => {}
+                }
+            }
+            Some(vec![ClassMember::Constructor(ConstructorDeclaration {
+                name: constructor_name,
+                annotations: annotations.clone(),
+                parameters: Vec::new(),
                 visibility,
                 modifiers,
                 body,
@@ -246,6 +645,7 @@ fn parse_member(pair: Pair<Rule>) -> Option<Vec<ClassMember>> {
             }
             Some(vec![ClassMember::Constructor(ConstructorDeclaration {
                 name: constructor_name,
+                annotations: annotations.clone(),
                 parameters,
                 visibility,
                 modifiers,
@@ -257,16 +657,233 @@ fn parse_member(pair: Pair<Rule>) -> Option<Vec<ClassMember>> {
     }
 }
 
+fn parse_java_type(pair: Pair<Rule>) -> JavaType {
+    let source_span = span(&pair);
+    let mut name = String::new();
+    let mut arguments = Vec::new();
+    let mut array_dimensions = 0;
+    let mut annotations = Vec::new();
+    for child in pair.into_inner() {
+        match child.as_rule() {
+            Rule::annotation => annotations.push(parse_annotation(child)),
+            Rule::primitive_type | Rule::qualified_name => name = child.as_str().trim().to_owned(),
+            Rule::type_arguments => {
+                arguments = child
+                    .into_inner()
+                    .filter(|p| p.as_rule() == Rule::type_argument)
+                    .map(parse_type_argument)
+                    .collect();
+            }
+            Rule::array_suffix => array_dimensions += 1,
+            _ => {}
+        }
+    }
+    JavaType {
+        name,
+        arguments,
+        array_dimensions,
+        annotations,
+        span: source_span,
+    }
+}
+
+fn parse_type_argument(pair: Pair<Rule>) -> TypeArgument {
+    let source_span = span(&pair);
+    let raw = pair.as_str().trim().to_owned();
+    let mut child_type = None;
+    let mut annotations = Vec::new();
+    for child in pair.into_inner() {
+        match child.as_rule() {
+            Rule::type_name => child_type = Some(Box::new(parse_java_type(child))),
+            Rule::annotation => annotations.push(parse_annotation(child)),
+            _ => {}
+        }
+    }
+    if raw.starts_with('?') {
+        let (upper_bound, lower_bound) = if raw.contains("extends") {
+            (child_type, None)
+        } else if raw.contains("super") {
+            (None, child_type)
+        } else {
+            (None, None)
+        };
+        TypeArgument::Wildcard {
+            upper_bound,
+            lower_bound,
+            annotations,
+            span: source_span,
+        }
+    } else {
+        let mut ty = *child_type.expect("a concrete type argument has a type");
+        ty.annotations.splice(0..0, annotations);
+        TypeArgument::Type(ty)
+    }
+}
+
+fn parse_type_parameters(pair: Pair<Rule>) -> Vec<TypeParameter> {
+    pair.into_inner()
+        .filter(|p| p.as_rule() == Rule::type_parameter)
+        .map(|param| {
+            let source_span = span(&param);
+            let mut name = String::new();
+            let mut bounds = Vec::new();
+            let mut annotations = Vec::new();
+            for child in param.into_inner() {
+                match child.as_rule() {
+                    Rule::identifier => name = child.as_str().to_owned(),
+                    Rule::type_name => bounds.push(parse_java_type(child)),
+                    Rule::annotation => annotations.push(parse_annotation(child)),
+                    _ => {}
+                }
+            }
+            TypeParameter {
+                name,
+                bounds,
+                annotations,
+                span: source_span,
+            }
+        })
+        .collect()
+}
+
+fn parse_annotation(pair: Pair<Rule>) -> Annotation {
+    let raw = pair.as_str();
+    let leading = raw.len() - raw.trim_start().len();
+    let trimmed = raw.trim();
+    let source_span = SourceSpan {
+        start: pair.as_span().start() + leading,
+        end: pair.as_span().start() + leading + trimmed.len(),
+    };
+    let mut name = String::new();
+    let mut values = Vec::new();
+    for child in pair.into_inner() {
+        match child.as_rule() {
+            Rule::qualified_name => name = child.as_str().trim().to_owned(),
+            Rule::annotation_arguments => {
+                values = child
+                    .into_inner()
+                    .filter(|p| p.as_rule() == Rule::annotation_argument)
+                    .map(parse_annotation_argument)
+                    .collect();
+            }
+            _ => {}
+        }
+    }
+    let arguments = raw
+        .find('(')
+        .and_then(|start| raw.rfind(')').map(|end| raw[start + 1..end].to_owned()));
+    Annotation {
+        name,
+        arguments,
+        values,
+        span: source_span,
+    }
+}
+
+fn parse_annotation_argument(pair: Pair<Rule>) -> AnnotationArgument {
+    let source_span = span(&pair);
+    let mut name = None;
+    let mut value = None;
+    for child in pair.into_inner() {
+        match child.as_rule() {
+            Rule::identifier if name.is_none() => name = Some(child.as_str().to_owned()),
+            Rule::annotation_value => value = Some(parse_annotation_value(child)),
+            _ => {}
+        }
+    }
+    AnnotationArgument {
+        name,
+        value: value.expect("annotation argument has a value"),
+        span: source_span,
+    }
+}
+
+fn parse_annotation_value(pair: Pair<Rule>) -> AnnotationValue {
+    let raw = pair.as_str().trim().to_owned();
+    let child = pair.into_inner().next();
+    match child {
+        Some(value) if value.as_rule() == Rule::annotation => {
+            AnnotationValue::Annotation(Box::new(parse_annotation(value)))
+        }
+        Some(value) if value.as_rule() == Rule::annotation_array => AnnotationValue::Array(
+            value
+                .into_inner()
+                .filter(|p| p.as_rule() == Rule::annotation_value)
+                .map(parse_annotation_value)
+                .collect(),
+        ),
+        Some(value) => AnnotationValue::Expression(value.as_str().trim().to_owned()),
+        None => AnnotationValue::Expression(raw),
+    }
+}
+
+fn parse_record_component(pair: Pair<Rule>) -> RecordComponent {
+    let source_span = span(&pair);
+    let mut ty = None;
+    let mut name = String::new();
+    let mut annotations = Vec::new();
+    for child in pair.into_inner() {
+        match child.as_rule() {
+            Rule::type_name => ty = Some(parse_java_type(child)),
+            Rule::identifier => name = child.as_str().to_owned(),
+            Rule::annotation => annotations.push(parse_annotation(child)),
+            _ => {}
+        }
+    }
+    RecordComponent {
+        name,
+        ty: ty.expect("record component has a type"),
+        annotations,
+        span: source_span,
+    }
+}
+
+fn parse_annotation_member(pair: Pair<Rule>) -> AnnotationMember {
+    let source_span = span(&pair);
+    let mut return_type = None;
+    let mut name = String::new();
+    let mut annotations = Vec::new();
+    let mut default_value = None;
+    let raw = pair.as_str().to_owned();
+    for child in pair.into_inner() {
+        match child.as_rule() {
+            Rule::annotation => annotations.push(parse_annotation(child)),
+            Rule::type_name => return_type = Some(parse_java_type(child)),
+            Rule::identifier => name = child.as_str().to_owned(),
+            _ => {}
+        }
+    }
+    if let Some(index) = raw.find("default") {
+        default_value = Some(SourceSpan {
+            start: source_span.start + index,
+            end: source_span.end - 1,
+        });
+    }
+    AnnotationMember {
+        name,
+        annotations,
+        return_type: return_type.expect("annotation member has a return type"),
+        default_value,
+        span: source_span,
+    }
+}
+
 fn parse_parameters(pair: Pair<Rule>) -> Vec<Parameter> {
     pair.into_inner()
         .filter(|p| p.as_rule() == Rule::formal_parameter)
         .map(|param| {
             let parameter_span = span(&param);
             let mut type_name = String::new();
+            let mut ty = None;
             let mut name = String::new();
+            let mut annotations = Vec::new();
             for child in param.into_inner() {
                 match child.as_rule() {
-                    Rule::type_name => type_name = child.as_str().to_owned(),
+                    Rule::annotation => annotations.push(parse_annotation(child)),
+                    Rule::type_name => {
+                        type_name = child.as_str().trim().to_owned();
+                        ty = Some(parse_java_type(child));
+                    }
                     Rule::identifier => name = child.as_str().to_owned(),
                     _ => {}
                 }
@@ -274,6 +891,8 @@ fn parse_parameters(pair: Pair<Rule>) -> Vec<Parameter> {
             Parameter {
                 name,
                 type_name,
+                ty: ty.expect("formal parameter has a type"),
+                annotations,
                 span: parameter_span,
             }
         })
@@ -296,6 +915,9 @@ fn parse_modifiers(pair: Pair<Rule>) -> (Visibility, Vec<Modifier>) {
             "transient" => modifiers.push(Modifier::Transient),
             "volatile" => modifiers.push(Modifier::Volatile),
             "strictfp" => modifiers.push(Modifier::Strictfp),
+            "sealed" => modifiers.push(Modifier::Sealed),
+            "non-sealed" => modifiers.push(Modifier::NonSealed),
+            "default" => modifiers.push(Modifier::Default),
             _ => {}
         }
     }

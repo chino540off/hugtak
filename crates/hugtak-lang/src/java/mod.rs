@@ -3,6 +3,7 @@
 mod ast;
 mod options;
 mod parser;
+mod type_ast;
 
 pub use ast::*;
 pub use options::{JavaParserOptions, JavaSourceLevel};
