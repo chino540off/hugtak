@@ -16,6 +16,8 @@ pub struct JavaType {
     pub name: String,
     pub arguments: Vec<TypeArgument>,
     pub array_dimensions: usize,
+    /// Annotations attached to each array dimension, in source order.
+    pub array_annotations: Vec<Vec<Annotation>>,
     pub annotations: Vec<Annotation>,
     pub span: SourceSpan,
 }
