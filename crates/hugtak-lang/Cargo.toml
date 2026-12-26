@@ -1,0 +1,15 @@
+[package]
+name = "hugtak-lang"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+hugtak-core.workspace = true
+pest = { version = "2.7", optional = true }
+pest_derive = { version = "2.7", optional = true }
+
+[features]
+default = ["all"]
+all = ["java"]
+java = ["dep:pest", "dep:pest_derive"]

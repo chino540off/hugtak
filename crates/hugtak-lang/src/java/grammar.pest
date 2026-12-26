@@ -1,0 +1,35 @@
+WHITESPACE = _{ " " | "\t" | "\r" | "\n" | line_comment | block_comment }
+line_comment = _{ "//" ~ (!"\n" ~ ANY)* }
+block_comment = _{ "/*" ~ (!"*/" ~ ANY)* ~ "*/" }
+
+compilation_unit = { SOI ~ package_decl? ~ import_decl* ~ class_decl* ~ EOI }
+package_decl = { "package" ~ qualified_name ~ ";" }
+import_decl = { "import" ~ "static"? ~ qualified_name ~ ("." ~ "*")? ~ ";" }
+
+class_decl = { modifiers ~ "class" ~ identifier ~ class_body }
+class_body = { "{" ~ class_member* ~ "}" }
+class_member = { modifiers ~ (constructor_decl | method_decl | field_decl | ";") }
+
+constructor_decl = { identifier ~ formal_parameters ~ block }
+method_decl = { type_name ~ identifier ~ formal_parameters ~ (block | ";") }
+field_decl = { type_name ~ variable_declarator ~ ("," ~ variable_declarator)* ~ ";" }
+variable_declarator = { identifier ~ ("=" ~ field_initializer)? }
+field_initializer = { (!("," | ";") ~ ANY)+ }
+
+formal_parameters = { "(" ~ (formal_parameter ~ ("," ~ formal_parameter)*)? ~ ")" }
+formal_parameter = { type_name ~ identifier }
+
+type_name = { (primitive_type | qualified_name) ~ type_arguments? ~ array_suffix* }
+type_arguments = { "<" ~ type_name ~ ("," ~ type_name)* ~ ">" }
+array_suffix = { "[" ~ "]" }
+primitive_type = { "boolean" | "byte" | "short" | "int" | "long" | "char" | "float" | "double" | "void" }
+qualified_name = { identifier ~ ("." ~ identifier)* }
+identifier = @{ (ASCII_ALPHA | "_" | "$") ~ (ASCII_ALPHANUMERIC | "_" | "$")* }
+
+block = { "{" ~ block_item* ~ "}" }
+block_item = _{ block | string_literal | char_literal | line_comment | block_comment | (!("{" | "}") ~ ANY) }
+string_literal = _{ "\"" ~ ("\\" ~ ANY | !("\"" | "\r" | "\n") ~ ANY)* ~ "\"" }
+char_literal = _{ "'" ~ ("\\" ~ ANY | !("'" | "\r" | "\n") ~ ANY)* ~ "'" }
+
+modifiers = { modifier* }
+modifier = { "public" | "protected" | "private" | "static" | "final" | "abstract" | "synchronized" | "native" | "transient" | "volatile" | "strictfp" }
