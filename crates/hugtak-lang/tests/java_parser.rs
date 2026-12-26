@@ -92,6 +92,22 @@ fn parses_package_private_visibility_and_static_imports() {
 }
 
 #[test]
+fn preserves_import_names_starting_with_static_and_trims_type_names() {
+    let source = "import staticFoo.Bar;\\nclass Sample { Map<String, String> values; }";
+    let unit = parse(source).unwrap();
+
+    assert_eq!(unit.imports[0].name, "staticFoo.Bar");
+    assert!(!unit.imports[0].is_static);
+
+    let TypeDeclaration::Class(class) = &unit.types[0];
+    let field = class.members.iter().find_map(|member| match member {
+        ClassMember::Field(field) => Some(field),
+        _ => None,
+    }).unwrap();
+    assert_eq!(field.type_name, "Map<String, String>");
+}
+
+#[test]
 fn parses_additional_raw_java_corpus_files() {
     for source in [
         include_str!("corpus/java/empty_class.java"),

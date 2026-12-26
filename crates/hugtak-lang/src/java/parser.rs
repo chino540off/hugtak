@@ -62,8 +62,13 @@ fn parse_import(pair: Pair<Rule>) -> ImportDeclaration {
     let source_span = span(&pair);
     let text = pair.as_str();
     let is_static = text.trim_start().starts_with("import static ");
-    let body = text.trim().trim_start_matches("import").trim()
-        .trim_start_matches("static").trim().trim_end_matches(';').trim();
+    let body = text.trim().trim_start_matches("import").trim();
+    let body = if is_static {
+        body.trim_start_matches("static").trim()
+    } else {
+        body
+    };
+    let body = body.trim_end_matches(';').trim();
     ImportDeclaration {
         name: body.trim_end_matches(".*").to_owned(),
         is_static,
@@ -118,7 +123,7 @@ fn parse_member(pair: Pair<Rule>) -> Option<ClassMember> {
             let mut field_name = String::new();
             for child in declaration.into_inner() {
                 match child.as_rule() {
-                    Rule::type_name => type_name = child.as_str().to_owned(),
+                    Rule::type_name => type_name = child.as_str().trim().to_owned(),
                     Rule::variable_declarator if field_name.is_empty() => {
                         field_name = child.into_inner()
                             .find(|p| p.as_rule() == Rule::identifier)
@@ -138,7 +143,7 @@ fn parse_member(pair: Pair<Rule>) -> Option<ClassMember> {
             let mut body = None;
             for child in declaration.into_inner() {
                 match child.as_rule() {
-                    Rule::type_name => return_type = child.as_str().to_owned(),
+                    Rule::type_name => return_type = child.as_str().trim().to_owned(),
                     Rule::identifier => method_name = child.as_str().to_owned(),
                     Rule::formal_parameters => parameters = parse_parameters(child),
                     Rule::block => body = Some(span(&child)),
