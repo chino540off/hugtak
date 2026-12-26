@@ -36,6 +36,11 @@ fn expand_node(mut item: ItemStruct) -> syn::Result<proc_macro2::TokenStream> {
     let name = &item.ident;
     Ok(quote! {
         #item
+        impl ::hugtak_core::Visitable for #name {
+            fn accept(&self, visitor: &mut dyn ::hugtak_core::Visitor) -> ::std::ops::ControlFlow<()> {
+                visitor.visit_node(self)
+            }
+        }
         impl ::hugtak_core::Node for #name {
             fn relations(&self) -> &::hugtak_core::RelationList { &self.relations }
             fn clients(&self) -> &::hugtak_core::NodeClients { &self.clients }
@@ -52,6 +57,11 @@ fn expand_structure(mut item: ItemStruct) -> syn::Result<proc_macro2::TokenStrea
     let name = &item.ident;
     Ok(quote! {
         #item
+        impl ::hugtak_core::Visitable for #name {
+            fn accept(&self, visitor: &mut dyn ::hugtak_core::Visitor) -> ::std::ops::ControlFlow<()> {
+                visitor.visit_structure(self)
+            }
+        }
         impl ::hugtak_core::Structure for #name {
             fn parent(&self) -> &::std::sync::RwLock<Option<::hugtak_core::ParentRef>> { &self.parent }
             fn children(&self) -> &::hugtak_core::RelationList { &self.children }
@@ -69,6 +79,11 @@ fn expand_behavior(mut item: ItemStruct) -> syn::Result<proc_macro2::TokenStream
     let name = &item.ident;
     Ok(quote! {
         #item
+        impl ::hugtak_core::Visitable for #name {
+            fn accept(&self, visitor: &mut dyn ::hugtak_core::Visitor) -> ::std::ops::ControlFlow<()> {
+                visitor.visit_behavior(self)
+            }
+        }
         impl ::hugtak_core::Behavior for #name {
             fn parent(&self) -> &::std::sync::RwLock<Option<::hugtak_core::ParentRef>> { &self.parent }
             fn children(&self) -> &::hugtak_core::RelationList { &self.children }

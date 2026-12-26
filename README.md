@@ -64,6 +64,36 @@ The current draft expects named-field structs. Generated fields are public so
 applications can construct instances; a later iteration should provide
 constructors/builders and make graph-internal fields private.
 
+## Visitor API
+
+The core crate exposes `Visitable` and `Visitor`. The three callbacks,
+`visit_node`, `visit_structure`, and `visit_behavior`, dispatch by graph type.
+Traversal is deliberately visitor-controlled: callbacks decide whether and when
+to call `walk_node`, `walk_structure`, or `walk_behavior`.
+
+The walk helpers follow only owning parent-to-child edges. They do not follow
+`other` targets or reverse `clients` links, which are non-owning references.
+They return `ControlFlow` so a visitor can stop traversal early, and return
+`GraphError` if a graph lock is poisoned.
+
+```rust
+use std::ops::ControlFlow;
+use hugtak_core::{Node, Visitor, walk_node};
+
+struct CountingVisitor {
+    count: usize,
+}
+
+impl Visitor for CountingVisitor {
+    fn visit_node(&mut self, node: &dyn Node) -> ControlFlow<()> {
+        self.count += 1;
+        // Continue by explicitly walking this node's owned relations if desired.
+        let _ = node;
+        ControlFlow::Continue(())
+    }
+}
+```
+
 ## Current scope and known limitations
 
 This is a foundation, not yet a complete graph runtime:
