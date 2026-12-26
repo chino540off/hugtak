@@ -14,7 +14,7 @@ constructor_decl = { identifier ~ formal_parameters ~ block }
 method_decl = { type_name ~ identifier ~ formal_parameters ~ (block | ";") }
 field_decl = { type_name ~ variable_declarator ~ ("," ~ variable_declarator)* ~ ";" }
 variable_declarator = { identifier ~ ("=" ~ field_initializer)? }
-field_initializer = { (!";" ~ ANY)+ }
+field_initializer = { (!("," | ";") ~ ANY)+ }
 
 formal_parameters = { "(" ~ (formal_parameter ~ ("," ~ formal_parameter)*)? ~ ")" }
 formal_parameter = { type_name ~ identifier }
