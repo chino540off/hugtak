@@ -184,18 +184,34 @@ fn relation_ptr_eq(a: &RelationRef, b: &RelationRef) -> bool {
     }
 }
 
-fn parent_children(parent: &ParentRef) -> Option<&RelationList> {
+enum ParentChildren {
+    Node(NodeRef),
+    Structure(StructureRef),
+    Behavior(BehaviorRef),
+}
+
+impl ParentChildren {
+    fn list(&self) -> &RelationList {
+        match self {
+            Self::Node(parent) => parent.relations(),
+            Self::Structure(parent) => parent.children(),
+            Self::Behavior(parent) => parent.children(),
+        }
+    }
+}
+
+fn parent_children(parent: &ParentRef) -> Option<ParentChildren> {
     match parent {
-        ParentRef::Node(value) => value.upgrade().map(|v| v.relations()),
-        ParentRef::Structure(value) => value.upgrade().map(|v| v.children()),
-        ParentRef::Behavior(value) => value.upgrade().map(|v| v.children()),
+        ParentRef::Node(value) => value.upgrade().map(ParentChildren::Node),
+        ParentRef::Structure(value) => value.upgrade().map(ParentChildren::Structure),
+        ParentRef::Behavior(value) => value.upgrade().map(ParentChildren::Behavior),
         ParentRef::PlaceholderRoot(_) => None,
     }
 }
 
 fn append_child(parent: &ParentRef, relation: RelationRef) -> Result<(), GraphError> {
-    let children = parent_children(parent).ok_or(GraphError::ParentDropped)?;
-    let mut list = children.write().map_err(|_| GraphError::LockPoisoned)?;
+    let owner = parent_children(parent).ok_or(GraphError::ParentDropped)?;
+    let mut list = owner.list().write().map_err(|_| GraphError::LockPoisoned)?;
     if list.iter().any(|entry| relation_ptr_eq(entry, &relation)) {
         return Err(GraphError::AlreadyAttached);
     }
@@ -204,8 +220,8 @@ fn append_child(parent: &ParentRef, relation: RelationRef) -> Result<(), GraphEr
 }
 
 fn remove_child(parent: &ParentRef, relation: &RelationRef) -> Result<(), GraphError> {
-    let children = parent_children(parent).ok_or(GraphError::ParentDropped)?;
-    children.write().map_err(|_| GraphError::LockPoisoned)?
+    let owner = parent_children(parent).ok_or(GraphError::ParentDropped)?;
+    owner.list().write().map_err(|_| GraphError::LockPoisoned)?
         .retain(|entry| !relation_ptr_eq(entry, relation));
     Ok(())
 }
@@ -243,7 +259,7 @@ fn attach_relation(parent: ParentRef, relation: RelationRef) -> Result<(), Graph
     let parent_slot = relation_parent(&relation);
     let mut current = parent_slot.write().map_err(|_| GraphError::LockPoisoned)?;
     if current.is_some() { return Err(GraphError::AlreadyAttached); }
-    append_child(&parent, relation)?;
+    append_child(&parent, relation.clone())?;
     *current = Some(parent);
     Ok(())
 }
@@ -260,7 +276,7 @@ pub fn reparent_relation(parent: ParentRef, relation: RelationRef) -> Result<(),
     }
     if let Err(error) = append_child(&parent, relation.clone()) {
         if let Some(old_parent) = current.as_ref() {
-            let _ = append_child(old_parent, relation);
+            let _ = append_child(old_parent, relation.clone());
         }
         return Err(error);
     }
@@ -345,13 +361,89 @@ pub fn prune_clients<T: ?Sized>(clients: &RwLock<Vec<Weak<T>>>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{node, structure};
+    use crate::{behavior, node, structure};
 
     #[node]
     struct TestNode { name: String }
 
     #[structure]
     struct TestStructure { name: String }
+
+    #[behavior]
+    struct TestBehavior { name: String }
+
+
+    #[test]
+    fn attachment_works_for_each_parent_kind() {
+        let context = Context::new();
+        let undefined = context.undefined();
+        let unbound = context.unbound();
+
+        let node = Arc::new(TestNode {
+            name: "root".into(),
+            relations: RwLock::new(vec![]),
+            clients: RwLock::new(vec![]),
+        });
+        let node_ref: NodeRef = node.clone();
+
+        let structure = Arc::new(TestStructure {
+            name: "structure".into(),
+            parent: RwLock::new(None),
+            children: RwLock::new(vec![]),
+            other: RwLock::new(Arc::downgrade(&undefined)),
+            clients: RwLock::new(vec![]),
+        });
+        let structure_ref: StructureRef = structure.clone();
+
+        let behavior = Arc::new(TestBehavior {
+            name: "behavior".into(),
+            parent: RwLock::new(None),
+            children: RwLock::new(vec![]),
+            other: RwLock::new(Arc::downgrade(&unbound)),
+        });
+        let behavior_ref: BehaviorRef = behavior.clone();
+
+        let nested_behavior = Arc::new(TestBehavior {
+            name: "nested behavior".into(),
+            parent: RwLock::new(None),
+            children: RwLock::new(vec![]),
+            other: RwLock::new(Arc::downgrade(&unbound)),
+        });
+        let nested_behavior_ref: BehaviorRef = nested_behavior.clone();
+
+        let nested_structure = Arc::new(TestStructure {
+            name: "nested structure".into(),
+            parent: RwLock::new(None),
+            children: RwLock::new(vec![]),
+            other: RwLock::new(Arc::downgrade(&undefined)),
+            clients: RwLock::new(vec![]),
+        });
+        let nested_structure_ref: StructureRef = nested_structure.clone();
+
+        attach_structure(&node_ref, &structure_ref).unwrap();
+        attach_behavior(&node_ref, &behavior_ref).unwrap();
+        attach_to_structure(
+            &structure_ref,
+            RelationRef::Behavior(nested_behavior_ref.clone()),
+        ).unwrap();
+        attach_to_behavior(
+            &behavior_ref,
+            RelationRef::Structure(nested_structure_ref.clone()),
+        ).unwrap();
+
+        assert_eq!(node_ref.relations().read().unwrap().len(), 2);
+        assert_eq!(structure_ref.children().read().unwrap().len(), 1);
+        assert_eq!(behavior_ref.children().read().unwrap().len(), 1);
+        assert!(nested_behavior_ref.parent().read().unwrap().is_some());
+        assert!(nested_structure_ref.parent().read().unwrap().is_some());
+
+        detach_relation(&RelationRef::Behavior(nested_behavior_ref)).unwrap();
+        detach_relation(&RelationRef::Structure(nested_structure_ref)).unwrap();
+        detach_relation(&RelationRef::Structure(structure_ref)).unwrap();
+        detach_relation(&RelationRef::Behavior(behavior_ref)).unwrap();
+
+        assert!(node_ref.relations().read().unwrap().is_empty());
+    }
 
     #[test]
     fn context_exposes_one_shared_undefined_and_unbound() {
