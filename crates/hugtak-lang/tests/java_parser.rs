@@ -1,0 +1,105 @@
+#![cfg(feature = "java")]
+
+use hugtak_lang::java::{parse, ClassMember, Modifier, TypeDeclaration, Visibility};
+
+const PERSON: &str = include_str!("corpus/java/person.java");
+
+#[test]
+fn parses_package_imports_class_fields_and_methods() {
+    let unit = parse(PERSON).expect("fixture should parse");
+    assert_eq!(unit.package.as_ref().unwrap().name, "com.example");
+    assert_eq!(unit.imports.len(), 2);
+    assert_eq!(unit.imports[0].name, "java.util.List");
+    assert!(unit.imports[1].is_wildcard);
+
+    let class = match &unit.types[0] { TypeDeclaration::Class(class) => class };
+    assert_eq!(class.name, "Person");
+    assert_eq!(class.visibility, Visibility::Public);
+    assert_eq!(class.members.len(), 7);
+
+    let fields: Vec<_> = class.members.iter().filter_map(|m| match m {
+        ClassMember::Field(field) => Some(field),
+        _ => None,
+    }).collect();
+    assert_eq!(fields.len(), 3);
+    assert_eq!(fields[0].name, "name");
+    assert_eq!(fields[0].visibility, Visibility::Private);
+    assert_eq!(fields[1].visibility, Visibility::Protected);
+    assert_eq!(fields[2].visibility, Visibility::Public);
+    assert!(fields[2].modifiers.contains(&Modifier::Static));
+    assert!(fields[2].modifiers.contains(&Modifier::Final));
+
+    let methods: Vec<_> = class.members.iter().filter_map(|m| match m {
+        ClassMember::Method(method) => Some(method),
+        _ => None,
+    }).collect();
+    assert_eq!(methods.len(), 3);
+    assert_eq!(methods[0].name, "getName");
+    assert_eq!(methods[0].visibility, Visibility::Public);
+    assert_eq!(methods[1].visibility, Visibility::Protected);
+    assert_eq!(methods[2].visibility, Visibility::Private);
+    assert!(methods.iter().all(|method| method.body.is_some()));
+
+    let constructor = class.members.iter().find_map(|m| match m {
+        ClassMember::Constructor(value) => Some(value),
+        _ => None,
+    }).unwrap();
+    assert_eq!(constructor.name, "Person");
+    assert_eq!(constructor.parameters.len(), 2);
+    assert_eq!(constructor.visibility, Visibility::Public);
+}
+
+#[test]
+fn source_spans_refer_to_original_text() {
+    let unit = parse(PERSON).unwrap();
+    let TypeDeclaration::Class(class) = &unit.types[0];
+    let class_text = class.span.as_str(&unit.source.text);
+    assert!(class_text.starts_with("public class Person"));
+    let method = class.members.iter().find_map(|member| match member {
+        ClassMember::Method(method) if method.name == "getName" => Some(method),
+        _ => None,
+    }).unwrap();
+    let body = method.body.unwrap().as_str(&unit.source.text);
+    assert!(body.contains("return name;"));
+}
+
+#[test]
+fn rejects_incomplete_class_declarations() {
+    assert!(parse("public class Broken { private String value; ").is_err());
+}
+
+#[test]
+fn parses_package_private_visibility_and_static_imports() {
+    let source = include_str!("corpus/java/package_private.java");
+    let unit = parse(source).unwrap();
+    let class = match &unit.types[0] { TypeDeclaration::Class(class) => class };
+    assert_eq!(class.visibility, Visibility::PackagePrivate);
+    let field = class.members.iter().find_map(|member| match member {
+        ClassMember::Field(field) => Some(field),
+        _ => None,
+    }).unwrap();
+    assert_eq!(field.visibility, Visibility::PackagePrivate);
+
+    let imports = parse(include_str!("corpus/java/imports.java")).unwrap();
+    assert_eq!(imports.imports.len(), 2);
+    assert!(imports.imports[1].is_static);
+    let class = match &imports.types[0] { TypeDeclaration::Class(class) => class };
+    let field = class.members.iter().find_map(|member| match member {
+        ClassMember::Field(field) => Some(field),
+        _ => None,
+    }).unwrap();
+    assert_eq!(field.type_name, "Map<String, String>");
+}
+
+#[test]
+fn parses_additional_raw_java_corpus_files() {
+    for source in [
+        include_str!("corpus/java/empty_class.java"),
+        include_str!("corpus/java/visibility.java"),
+        include_str!("corpus/java/constructors.java"),
+        include_str!("corpus/java/methods.java"),
+    ] {
+        let unit = parse(source).expect("corpus fixture should parse");
+        assert_eq!(unit.types.len(), 1);
+    }
+}
