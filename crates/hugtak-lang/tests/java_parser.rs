@@ -119,3 +119,26 @@ fn parses_additional_raw_java_corpus_files() {
         assert_eq!(unit.types.len(), 1);
     }
 }
+
+#[test]
+fn expands_multi_declarator_fields_into_separate_members() {
+    let source = "class Example { private static final int first = 1, second = 2; }";
+    let unit = parse(source).unwrap();
+    let TypeDeclaration::Class(class) = &unit.types[0];
+
+    let fields: Vec<_> = class.members.iter().filter_map(|member| match member {
+        ClassMember::Field(field) => Some(field),
+        _ => None,
+    }).collect();
+
+    assert_eq!(fields.len(), 2);
+    assert_eq!(fields[0].name, "first");
+    assert_eq!(fields[1].name, "second");
+    for field in fields {
+        assert_eq!(field.type_name, "int");
+        assert_eq!(field.visibility, Visibility::Private);
+        assert!(field.modifiers.contains(&Modifier::Static));
+        assert!(field.modifiers.contains(&Modifier::Final));
+        assert_eq!(field.span.as_str(&unit.source.text), "private static final int first = 1, second = 2;");
+    }
+}

@@ -91,7 +91,7 @@ fn parse_class(pair: Pair<Rule>) -> ClassDeclaration {
             Rule::class_body => {
                 for member in child.into_inner() {
                     if member.as_rule() == Rule::class_member {
-                        if let Some(parsed) = parse_member(member) { members.push(parsed); }
+                        if let Some(parsed) = parse_member(member) { members.extend(parsed); }
                     }
                 }
             }
@@ -102,7 +102,7 @@ fn parse_class(pair: Pair<Rule>) -> ClassDeclaration {
     ClassDeclaration { name, visibility, modifiers, members, span: source_span }
 }
 
-fn parse_member(pair: Pair<Rule>) -> Option<ClassMember> {
+fn parse_member(pair: Pair<Rule>) -> Option<Vec<ClassMember>> {
     let source_span = span(&pair);
     let mut visibility = Visibility::PackagePrivate;
     let mut modifiers = Vec::new();
@@ -120,21 +120,26 @@ fn parse_member(pair: Pair<Rule>) -> Option<ClassMember> {
     match declaration.as_rule() {
         Rule::field_decl => {
             let mut type_name = String::new();
-            let mut field_name = String::new();
+            let mut fields = Vec::new();
             for child in declaration.into_inner() {
                 match child.as_rule() {
                     Rule::type_name => type_name = child.as_str().trim().to_owned(),
-                    Rule::variable_declarator if field_name.is_empty() => {
-                        field_name = child.into_inner()
+                    Rule::variable_declarator => {
+                        let name = child.into_inner()
                             .find(|p| p.as_rule() == Rule::identifier)
-                            .map(|p| p.as_str().to_owned()).unwrap_or_default();
+                            .map(|p| p.as_str().to_owned())?;
+                        fields.push(ClassMember::Field(FieldDeclaration {
+                            name,
+                            type_name: type_name.clone(),
+                            visibility,
+                            modifiers: modifiers.clone(),
+                            span: source_span,
+                        }));
                     }
                     _ => {}
                 }
             }
-            Some(ClassMember::Field(FieldDeclaration {
-                name: field_name, type_name, visibility, modifiers, span: source_span,
-            }))
+            Some(fields)
         }
         Rule::method_decl => {
             let mut return_type = String::new();
@@ -150,9 +155,9 @@ fn parse_member(pair: Pair<Rule>) -> Option<ClassMember> {
                     _ => {}
                 }
             }
-            Some(ClassMember::Method(MethodDeclaration {
+            Some(vec![ClassMember::Method(MethodDeclaration {
                 name: method_name, return_type, parameters, visibility, modifiers, body, span: source_span,
-            }))
+            })])
         }
         Rule::constructor_decl => {
             let mut constructor_name = String::new();
@@ -166,9 +171,9 @@ fn parse_member(pair: Pair<Rule>) -> Option<ClassMember> {
                     _ => {}
                 }
             }
-            Some(ClassMember::Constructor(ConstructorDeclaration {
+            Some(vec![ClassMember::Constructor(ConstructorDeclaration {
                 name: constructor_name, parameters, visibility, modifiers, body, span: source_span,
-            }))
+            })])
         }
         _ => None,
     }
