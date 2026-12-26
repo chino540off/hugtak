@@ -1,5 +1,7 @@
 use std::sync::Arc;
 
+use super::options::JavaParserOptions;
+
 /// A half-open byte range into the original source file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SourceSpan {
@@ -28,6 +30,8 @@ impl SourceFile {
 #[derive(Debug, Clone)]
 pub struct CompilationUnit {
     pub source: SourceFile,
+    /// The parser configuration used to produce this compilation unit.
+    pub options: JavaParserOptions,
     pub package: Option<PackageDeclaration>,
     pub imports: Vec<ImportDeclaration>,
     pub types: Vec<TypeDeclaration>,
