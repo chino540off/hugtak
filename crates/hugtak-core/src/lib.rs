@@ -184,18 +184,34 @@ fn relation_ptr_eq(a: &RelationRef, b: &RelationRef) -> bool {
     }
 }
 
-fn parent_children(parent: &ParentRef) -> Option<&RelationList> {
+enum ParentChildren {
+    Node(NodeRef),
+    Structure(StructureRef),
+    Behavior(BehaviorRef),
+}
+
+impl ParentChildren {
+    fn list(&self) -> &RelationList {
+        match self {
+            Self::Node(parent) => parent.relations(),
+            Self::Structure(parent) => parent.children(),
+            Self::Behavior(parent) => parent.children(),
+        }
+    }
+}
+
+fn parent_children(parent: &ParentRef) -> Option<ParentChildren> {
     match parent {
-        ParentRef::Node(value) => value.upgrade().map(|v| v.relations()),
-        ParentRef::Structure(value) => value.upgrade().map(|v| v.children()),
-        ParentRef::Behavior(value) => value.upgrade().map(|v| v.children()),
+        ParentRef::Node(value) => value.upgrade().map(ParentChildren::Node),
+        ParentRef::Structure(value) => value.upgrade().map(ParentChildren::Structure),
+        ParentRef::Behavior(value) => value.upgrade().map(ParentChildren::Behavior),
         ParentRef::PlaceholderRoot(_) => None,
     }
 }
 
 fn append_child(parent: &ParentRef, relation: RelationRef) -> Result<(), GraphError> {
-    let children = parent_children(parent).ok_or(GraphError::ParentDropped)?;
-    let mut list = children.write().map_err(|_| GraphError::LockPoisoned)?;
+    let owner = parent_children(parent).ok_or(GraphError::ParentDropped)?;
+    let mut list = owner.list().write().map_err(|_| GraphError::LockPoisoned)?;
     if list.iter().any(|entry| relation_ptr_eq(entry, &relation)) {
         return Err(GraphError::AlreadyAttached);
     }
@@ -204,8 +220,8 @@ fn append_child(parent: &ParentRef, relation: RelationRef) -> Result<(), GraphEr
 }
 
 fn remove_child(parent: &ParentRef, relation: &RelationRef) -> Result<(), GraphError> {
-    let children = parent_children(parent).ok_or(GraphError::ParentDropped)?;
-    children.write().map_err(|_| GraphError::LockPoisoned)?
+    let owner = parent_children(parent).ok_or(GraphError::ParentDropped)?;
+    owner.list().write().map_err(|_| GraphError::LockPoisoned)?
         .retain(|entry| !relation_ptr_eq(entry, relation));
     Ok(())
 }
@@ -243,7 +259,7 @@ fn attach_relation(parent: ParentRef, relation: RelationRef) -> Result<(), Graph
     let parent_slot = relation_parent(&relation);
     let mut current = parent_slot.write().map_err(|_| GraphError::LockPoisoned)?;
     if current.is_some() { return Err(GraphError::AlreadyAttached); }
-    append_child(&parent, relation)?;
+    append_child(&parent, relation.clone())?;
     *current = Some(parent);
     Ok(())
 }
@@ -260,7 +276,7 @@ pub fn reparent_relation(parent: ParentRef, relation: RelationRef) -> Result<(),
     }
     if let Err(error) = append_child(&parent, relation.clone()) {
         if let Some(old_parent) = current.as_ref() {
-            let _ = append_child(old_parent, relation);
+            let _ = append_child(old_parent, relation.clone());
         }
         return Err(error);
     }
