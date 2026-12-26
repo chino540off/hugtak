@@ -418,16 +418,26 @@ fn parse_interface_member(pair: Pair<Rule>) -> Vec<InterfaceMember> {
             let mut return_type = String::new();
             let mut return_ty = None;
             let mut name = String::new();
+            let mut type_parameters = Vec::new();
             let mut parameters = Vec::new();
+            let mut throws = Vec::new();
             let mut body = None;
             for child in declaration.into_inner() {
                 match child.as_rule() {
+                    Rule::type_parameters => type_parameters = parse_type_parameters(child),
                     Rule::type_name => {
                         return_type = child.as_str().trim().to_owned();
                         return_ty = Some(parse_java_type(child));
                     }
                     Rule::identifier => name = child.as_str().to_owned(),
                     Rule::formal_parameters => parameters = parse_parameters(child),
+                    Rule::type_list => {
+                        throws = child
+                            .into_inner()
+                            .filter(|p| p.as_rule() == Rule::type_name)
+                            .map(parse_java_type)
+                            .collect();
+                    }
                     Rule::block => body = Some(span(&child)),
                     _ => {}
                 }
@@ -435,9 +445,11 @@ fn parse_interface_member(pair: Pair<Rule>) -> Vec<InterfaceMember> {
             vec![InterfaceMember::Method(MethodDeclaration {
                 name,
                 annotations: annotations.clone(),
+                type_parameters,
                 return_type,
                 return_ty: return_ty.expect("interface method has a return type"),
                 parameters,
+                throws,
                 visibility,
                 modifiers,
                 body,
@@ -585,16 +597,26 @@ fn parse_member(pair: Pair<Rule>) -> Option<Vec<ClassMember>> {
             let mut return_type = String::new();
             let mut return_ty = None;
             let mut method_name = String::new();
+            let mut type_parameters = Vec::new();
             let mut parameters = Vec::new();
+            let mut throws = Vec::new();
             let mut body = None;
             for child in declaration.into_inner() {
                 match child.as_rule() {
+                    Rule::type_parameters => type_parameters = parse_type_parameters(child),
                     Rule::type_name => {
                         return_type = child.as_str().trim().to_owned();
                         return_ty = Some(parse_java_type(child));
                     }
                     Rule::identifier => method_name = child.as_str().to_owned(),
                     Rule::formal_parameters => parameters = parse_parameters(child),
+                    Rule::type_list => {
+                        throws = child
+                            .into_inner()
+                            .filter(|p| p.as_rule() == Rule::type_name)
+                            .map(parse_java_type)
+                            .collect();
+                    }
                     Rule::block => body = Some(span(&child)),
                     _ => {}
                 }
@@ -602,9 +624,11 @@ fn parse_member(pair: Pair<Rule>) -> Option<Vec<ClassMember>> {
             Some(vec![ClassMember::Method(MethodDeclaration {
                 name: method_name,
                 annotations: annotations.clone(),
+                type_parameters,
                 return_type,
                 return_ty: return_ty.expect("method has a return type"),
                 parameters,
+                throws,
                 visibility,
                 modifiers,
                 body,
@@ -624,7 +648,9 @@ fn parse_member(pair: Pair<Rule>) -> Option<Vec<ClassMember>> {
             Some(vec![ClassMember::Constructor(ConstructorDeclaration {
                 name: constructor_name,
                 annotations: annotations.clone(),
+                type_parameters: Vec::new(),
                 parameters: Vec::new(),
+                throws: Vec::new(),
                 visibility,
                 modifiers,
                 body,
@@ -633,12 +659,22 @@ fn parse_member(pair: Pair<Rule>) -> Option<Vec<ClassMember>> {
         }
         Rule::constructor_decl => {
             let mut constructor_name = String::new();
+            let mut type_parameters = Vec::new();
             let mut parameters = Vec::new();
+            let mut throws = Vec::new();
             let mut body = None;
             for child in declaration.into_inner() {
                 match child.as_rule() {
+                    Rule::type_parameters => type_parameters = parse_type_parameters(child),
                     Rule::identifier => constructor_name = child.as_str().to_owned(),
                     Rule::formal_parameters => parameters = parse_parameters(child),
+                    Rule::type_list => {
+                        throws = child
+                            .into_inner()
+                            .filter(|p| p.as_rule() == Rule::type_name)
+                            .map(parse_java_type)
+                            .collect();
+                    }
                     Rule::block => body = Some(span(&child)),
                     _ => {}
                 }
@@ -646,7 +682,9 @@ fn parse_member(pair: Pair<Rule>) -> Option<Vec<ClassMember>> {
             Some(vec![ClassMember::Constructor(ConstructorDeclaration {
                 name: constructor_name,
                 annotations: annotations.clone(),
+                type_parameters,
                 parameters,
+                throws,
                 visibility,
                 modifiers,
                 body,
@@ -658,7 +696,13 @@ fn parse_member(pair: Pair<Rule>) -> Option<Vec<ClassMember>> {
 }
 
 fn parse_java_type(pair: Pair<Rule>) -> JavaType {
-    let source_span = span(&pair);
+    let raw = pair.as_str();
+    let leading = raw.len() - raw.trim_start().len();
+    let trimmed = raw.trim();
+    let source_span = SourceSpan {
+        start: pair.as_span().start() + leading,
+        end: pair.as_span().start() + leading + trimmed.len(),
+    };
     let mut name = String::new();
     let mut arguments = Vec::new();
     let mut array_dimensions = 0;

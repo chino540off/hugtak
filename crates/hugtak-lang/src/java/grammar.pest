@@ -48,7 +48,7 @@ annotation_member = { annotation* ~ type_name ~ identifier ~ "(" ~ ")" ~ ("defau
 class_member = { annotation* ~ modifiers ~ (type_decl | compact_constructor_decl | constructor_decl | method_decl | field_decl | ";") }
 compact_constructor_decl = { identifier ~ block }
 interface_member = { annotation* ~ modifiers ~ (type_decl | method_decl | field_decl | ";") }
-constructor_decl = { type_parameters? ~ identifier ~ formal_parameters ~ block }
+constructor_decl = { type_parameters? ~ identifier ~ formal_parameters ~ ("throws" ~ type_list)? ~ block }
 method_decl = { type_parameters? ~ type_name ~ identifier ~ formal_parameters ~ (("throws" ~ type_list)? ~ (block | ";")) }
 field_decl = { type_name ~ variable_declarator ~ ("," ~ variable_declarator)* ~ ";" }
 variable_declarator = { identifier ~ (("[" ~ "]")* ~ ("=" ~ field_initializer)?) }

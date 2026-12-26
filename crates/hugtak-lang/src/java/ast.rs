@@ -130,9 +130,11 @@ pub struct FieldDeclaration {
 pub struct MethodDeclaration {
     pub name: String,
     pub annotations: Vec<Annotation>,
+    pub type_parameters: Vec<TypeParameter>,
     pub return_type: String,
     pub return_ty: JavaType,
     pub parameters: Vec<Parameter>,
+    pub throws: Vec<JavaType>,
     pub visibility: Visibility,
     pub modifiers: Vec<Modifier>,
     pub body: Option<SourceSpan>,
@@ -143,7 +145,9 @@ pub struct MethodDeclaration {
 pub struct ConstructorDeclaration {
     pub name: String,
     pub annotations: Vec<Annotation>,
+    pub type_parameters: Vec<TypeParameter>,
     pub parameters: Vec<Parameter>,
+    pub throws: Vec<JavaType>,
     pub visibility: Visibility,
     pub modifiers: Vec<Modifier>,
     pub body: Option<SourceSpan>,

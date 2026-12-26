@@ -671,3 +671,135 @@ fn annotation_and_type_spans_match_exact_source_slices() {
         "@ArrayTag"
     );
 }
+
+#[test]
+fn parses_generic_methods_and_constructor_type_parameters_and_throws() {
+    use hugtak_lang::java::InterfaceMember;
+
+    let source = r#"
+        class Box<T> {
+            public <@MethodParam M extends Number & Comparable<M>> M convert(M value)
+                throws java.io.IOException, java.lang.ReflectiveOperationException {
+                return value;
+            }
+
+            public <C extends CharSequence & Comparable<C>> Box(C value)
+                throws java.io.IOException {}
+        }
+
+        interface Converter {
+            <R extends Number & Comparable<R>> R convert(R value)
+                throws java.io.IOException;
+        }
+    "#;
+    let unit = parse(source).expect("generic methods and constructors should parse");
+
+    let TypeDeclaration::Class(class) = &unit.types[0] else {
+        panic!("expected class");
+    };
+    let method = class
+        .members
+        .iter()
+        .find_map(|member| match member {
+            ClassMember::Method(method) if method.name == "convert" => Some(method),
+            _ => None,
+        })
+        .expect("generic method should be present");
+    assert_eq!(method.type_parameters.len(), 1);
+    assert_eq!(method.type_parameters[0].name, "M");
+    assert_eq!(method.type_parameters[0].bounds.len(), 2);
+    assert_eq!(method.type_parameters[0].annotations[0].name, "MethodParam");
+    assert_eq!(
+        method
+            .throws
+            .iter()
+            .map(|ty| ty.name.as_str())
+            .collect::<Vec<_>>(),
+        [
+            "java.io.IOException",
+            "java.lang.ReflectiveOperationException"
+        ]
+    );
+
+    let constructor = class
+        .members
+        .iter()
+        .find_map(|member| match member {
+            ClassMember::Constructor(value) => Some(value),
+            _ => None,
+        })
+        .expect("generic constructor should be present");
+    assert_eq!(constructor.type_parameters.len(), 1);
+    assert_eq!(constructor.type_parameters[0].name, "C");
+    assert_eq!(constructor.type_parameters[0].bounds.len(), 2);
+    assert_eq!(constructor.throws.len(), 1);
+    assert_eq!(constructor.throws[0].name, "java.io.IOException");
+
+    let TypeDeclaration::Interface(contract) = &unit.types[1] else {
+        panic!("expected interface");
+    };
+    let InterfaceMember::Method(interface_method) = &contract.members[0] else {
+        panic!("expected interface method");
+    };
+    assert_eq!(interface_method.type_parameters.len(), 1);
+    assert_eq!(interface_method.type_parameters[0].name, "R");
+    assert_eq!(interface_method.type_parameters[0].bounds.len(), 2);
+    assert_eq!(interface_method.throws[0].name, "java.io.IOException");
+}
+
+#[test]
+fn preserves_generic_declaration_spans_and_rejects_malformed_generics() {
+    let source = r#"
+        class Generic {
+            <T extends Number & Comparable<T>> T convert(T value) throws java.io.IOException;
+            <C extends CharSequence> Generic(C value) throws java.io.IOException {}
+        }
+    "#;
+    let unit = parse(source).expect("generic declarations should parse");
+    let TypeDeclaration::Class(class) = &unit.types[0] else {
+        panic!("expected class");
+    };
+    let method = class
+        .members
+        .iter()
+        .find_map(|member| match member {
+            ClassMember::Method(method) => Some(method),
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(
+        method.type_parameters[0].span.as_str(&unit.source.text),
+        "T extends Number & Comparable<T>"
+    );
+    assert_eq!(
+        method.throws[0].span.as_str(&unit.source.text),
+        "java.io.IOException"
+    );
+
+    let constructor = class
+        .members
+        .iter()
+        .find_map(|member| match member {
+            ClassMember::Constructor(value) => Some(value),
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(
+        constructor.type_parameters[0]
+            .span
+            .as_str(&unit.source.text),
+        "C extends CharSequence"
+    );
+    assert_eq!(
+        constructor.throws[0].span.as_str(&unit.source.text),
+        "java.io.IOException"
+    );
+
+    for invalid in [
+        "class Broken { <T extends> T value(T input); }",
+        "class Broken { <T extends Number &> T value(T input); }",
+        "class Broken { <T> Broken(T value) throws {} }",
+    ] {
+        assert!(parse(invalid).is_err(), "unexpectedly accepted: {invalid}");
+    }
+}
