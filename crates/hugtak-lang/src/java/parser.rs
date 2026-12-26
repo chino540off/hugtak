@@ -1,29 +1,73 @@
+use pest::error::{InputLocation, LineColLocation};
 use pest::iterators::Pair;
 use pest::Parser;
 use pest_derive::Parser;
 
 use super::ast::*;
+use super::options::JavaParserOptions;
 
 #[derive(Parser)]
 #[grammar = "src/java/grammar.pest"]
 struct JavaGrammar;
 
+/// A syntax error reported while parsing Java source.
 #[derive(Debug)]
 pub struct JavaParseError(pest::error::Error<Rule>);
+
+impl JavaParseError {
+    /// Return the half-open byte range associated with the parse failure.
+    pub fn span(&self) -> SourceSpan {
+        match &self.0.location {
+            InputLocation::Pos(position) => SourceSpan {
+                start: *position,
+                end: *position,
+            },
+            InputLocation::Span((start, end)) => SourceSpan {
+                start: *start,
+                end: *end,
+            },
+        }
+    }
+
+    /// Return the one-based line and column of the parse failure.
+    pub fn line_column(&self) -> (usize, usize) {
+        match &self.0.line_col {
+            LineColLocation::Pos(position) => *position,
+            LineColLocation::Span(start, _) => *start,
+        }
+    }
+
+    /// Return the human-readable parser diagnostic.
+    pub fn message(&self) -> String {
+        self.0.to_string()
+    }
+}
 
 impl std::fmt::Display for JavaParseError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         self.0.fmt(f)
     }
 }
+
 impl std::error::Error for JavaParseError {}
 
-/// Parse the initial Java subset supported by Hugtak.
+/// Parse the initial Java subset supported by Hugtak using default options.
 ///
-/// Method and constructor bodies remain in the original source and are
-/// referenced by spans. Their internal expressions are intentionally opaque
-/// in this milestone.
+/// The default source level is Java 25 and preview features are disabled.
 pub fn parse(source: &str) -> Result<CompilationUnit, JavaParseError> {
+    parse_with_options(source, &JavaParserOptions::default())
+}
+
+/// Parse Java source with an explicit language configuration.
+///
+/// The selected options are retained on the resulting compilation unit.
+/// Syntax added in later milestones will be gated by the source level and
+/// preview setting; the current grammar still accepts only its implemented
+/// Java subset.
+pub fn parse_with_options(
+    source: &str,
+    options: &JavaParserOptions,
+) -> Result<CompilationUnit, JavaParseError> {
     let mut pairs = JavaGrammar::parse(Rule::compilation_unit, source).map_err(JavaParseError)?;
     let root = pairs
         .next()
@@ -43,6 +87,7 @@ pub fn parse(source: &str) -> Result<CompilationUnit, JavaParseError> {
 
     Ok(CompilationUnit {
         source: SourceFile::new(std::sync::Arc::<str>::from(source)),
+        options: *options,
         package,
         imports,
         types,
