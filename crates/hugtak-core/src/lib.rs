@@ -10,6 +10,9 @@ use std::sync::{Arc, Mutex, OnceLock, RwLock, Weak};
 
 pub use hugtak_core_macros::{behavior, node, structure};
 
+pub mod visitor;
+pub use visitor::{walk_behavior, walk_node, walk_structure, Visitable, Visitor};
+
 pub type RelationList = RwLock<Vec<RelationRef>>;
 pub type NodeClients = RwLock<Vec<Weak<dyn Structure>>>;
 pub type StructureClients = RwLock<Vec<Weak<dyn Behavior>>>;
@@ -52,13 +55,13 @@ pub enum RelationRef {
     Behavior(BehaviorRef),
 }
 
-pub trait Node: Any + Send + Sync {
+pub trait Node: Visitable + Any + Send + Sync {
     fn relations(&self) -> &RelationList;
     fn clients(&self) -> &NodeClients;
     fn as_any(&self) -> &dyn Any;
 }
 
-pub trait Structure: Any + Send + Sync {
+pub trait Structure: Visitable + Any + Send + Sync {
     fn parent(&self) -> &RwLock<Option<ParentRef>>;
     fn children(&self) -> &RelationList;
     fn other(&self) -> &RwLock<WeakNodeRef>;
@@ -66,7 +69,7 @@ pub trait Structure: Any + Send + Sync {
     fn as_any(&self) -> &dyn Any;
 }
 
-pub trait Behavior: Any + Send + Sync {
+pub trait Behavior: Visitable + Any + Send + Sync {
     fn parent(&self) -> &RwLock<Option<ParentRef>>;
     fn children(&self) -> &RelationList;
     fn other(&self) -> &RwLock<WeakStructureRef>;
@@ -81,6 +84,12 @@ pub struct PlaceholderRoot;
 pub struct Undefined {
     relations: RelationList,
     clients: NodeClients,
+}
+
+impl Visitable for Undefined {
+    fn accept(&self, visitor: &mut dyn Visitor) -> std::ops::ControlFlow<()> {
+        visitor.visit_node(self)
+    }
 }
 
 impl Node for Undefined {
@@ -98,6 +107,12 @@ pub struct Unbound {
     children: RelationList,
     other: RwLock<WeakNodeRef>,
     clients: StructureClients,
+}
+
+impl Visitable for Unbound {
+    fn accept(&self, visitor: &mut dyn Visitor) -> std::ops::ControlFlow<()> {
+        visitor.visit_structure(self)
+    }
 }
 
 impl Structure for Unbound {
