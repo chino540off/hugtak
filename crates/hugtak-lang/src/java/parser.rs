@@ -1,5 +1,5 @@
-use pest::Parser;
 use pest::iterators::Pair;
+use pest::Parser;
 use pest_derive::Parser;
 
 use super::ast::*;
@@ -12,7 +12,9 @@ struct JavaGrammar;
 pub struct JavaParseError(pest::error::Error<Rule>);
 
 impl std::fmt::Display for JavaParseError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { self.0.fmt(f) }
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.0.fmt(f)
+    }
 }
 impl std::error::Error for JavaParseError {}
 
@@ -23,7 +25,9 @@ impl std::error::Error for JavaParseError {}
 /// in this milestone.
 pub fn parse(source: &str) -> Result<CompilationUnit, JavaParseError> {
     let mut pairs = JavaGrammar::parse(Rule::compilation_unit, source).map_err(JavaParseError)?;
-    let root = pairs.next().expect("a successful compilation unit has a root pair");
+    let root = pairs
+        .next()
+        .expect("a successful compilation unit has a root pair");
     let mut package = None;
     let mut imports = Vec::new();
     let mut types = Vec::new();
@@ -46,16 +50,23 @@ pub fn parse(source: &str) -> Result<CompilationUnit, JavaParseError> {
 }
 
 fn span(pair: &Pair<Rule>) -> SourceSpan {
-    SourceSpan { start: pair.as_span().start(), end: pair.as_span().end() }
+    SourceSpan {
+        start: pair.as_span().start(),
+        end: pair.as_span().end(),
+    }
 }
 
 fn parse_package(pair: Pair<Rule>) -> PackageDeclaration {
     let source_span = span(&pair);
-    let name = pair.into_inner()
+    let name = pair
+        .into_inner()
         .find(|p| p.as_rule() == Rule::qualified_name)
         .map(|p| p.as_str().to_owned())
         .unwrap_or_default();
-    PackageDeclaration { name, span: source_span }
+    PackageDeclaration {
+        name,
+        span: source_span,
+    }
 }
 
 fn parse_import(pair: Pair<Rule>) -> ImportDeclaration {
@@ -91,7 +102,9 @@ fn parse_class(pair: Pair<Rule>) -> ClassDeclaration {
             Rule::class_body => {
                 for member in child.into_inner() {
                     if member.as_rule() == Rule::class_member {
-                        if let Some(parsed) = parse_member(member) { members.extend(parsed); }
+                        if let Some(parsed) = parse_member(member) {
+                            members.extend(parsed);
+                        }
                     }
                 }
             }
@@ -99,7 +112,13 @@ fn parse_class(pair: Pair<Rule>) -> ClassDeclaration {
         }
     }
 
-    ClassDeclaration { name, visibility, modifiers, members, span: source_span }
+    ClassDeclaration {
+        name,
+        visibility,
+        modifiers,
+        members,
+        span: source_span,
+    }
 }
 
 fn parse_member(pair: Pair<Rule>) -> Option<Vec<ClassMember>> {
@@ -111,7 +130,9 @@ fn parse_member(pair: Pair<Rule>) -> Option<Vec<ClassMember>> {
     for child in pair.into_inner() {
         match child.as_rule() {
             Rule::modifiers => (visibility, modifiers) = parse_modifiers(child),
-            Rule::field_decl | Rule::method_decl | Rule::constructor_decl => declaration = Some(child),
+            Rule::field_decl | Rule::method_decl | Rule::constructor_decl => {
+                declaration = Some(child)
+            }
             _ => {}
         }
     }
@@ -125,7 +146,8 @@ fn parse_member(pair: Pair<Rule>) -> Option<Vec<ClassMember>> {
                 match child.as_rule() {
                     Rule::type_name => type_name = child.as_str().trim().to_owned(),
                     Rule::variable_declarator => {
-                        let name = child.into_inner()
+                        let name = child
+                            .into_inner()
                             .find(|p| p.as_rule() == Rule::identifier)
                             .map(|p| p.as_str().to_owned())?;
                         fields.push(ClassMember::Field(FieldDeclaration {
@@ -156,7 +178,13 @@ fn parse_member(pair: Pair<Rule>) -> Option<Vec<ClassMember>> {
                 }
             }
             Some(vec![ClassMember::Method(MethodDeclaration {
-                name: method_name, return_type, parameters, visibility, modifiers, body, span: source_span,
+                name: method_name,
+                return_type,
+                parameters,
+                visibility,
+                modifiers,
+                body,
+                span: source_span,
             })])
         }
         Rule::constructor_decl => {
@@ -172,7 +200,12 @@ fn parse_member(pair: Pair<Rule>) -> Option<Vec<ClassMember>> {
                 }
             }
             Some(vec![ClassMember::Constructor(ConstructorDeclaration {
-                name: constructor_name, parameters, visibility, modifiers, body, span: source_span,
+                name: constructor_name,
+                parameters,
+                visibility,
+                modifiers,
+                body,
+                span: source_span,
             })])
         }
         _ => None,
@@ -180,19 +213,26 @@ fn parse_member(pair: Pair<Rule>) -> Option<Vec<ClassMember>> {
 }
 
 fn parse_parameters(pair: Pair<Rule>) -> Vec<Parameter> {
-    pair.into_inner().filter(|p| p.as_rule() == Rule::formal_parameter).map(|param| {
-        let parameter_span = span(&param);
-        let mut type_name = String::new();
-        let mut name = String::new();
-        for child in param.into_inner() {
-            match child.as_rule() {
-                Rule::type_name => type_name = child.as_str().to_owned(),
-                Rule::identifier => name = child.as_str().to_owned(),
-                _ => {}
+    pair.into_inner()
+        .filter(|p| p.as_rule() == Rule::formal_parameter)
+        .map(|param| {
+            let parameter_span = span(&param);
+            let mut type_name = String::new();
+            let mut name = String::new();
+            for child in param.into_inner() {
+                match child.as_rule() {
+                    Rule::type_name => type_name = child.as_str().to_owned(),
+                    Rule::identifier => name = child.as_str().to_owned(),
+                    _ => {}
+                }
             }
-        }
-        Parameter { name, type_name, span: parameter_span }
-    }).collect()
+            Parameter {
+                name,
+                type_name,
+                span: parameter_span,
+            }
+        })
+        .collect()
 }
 
 fn parse_modifiers(pair: Pair<Rule>) -> (Visibility, Vec<Modifier>) {

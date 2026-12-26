@@ -6,9 +6,10 @@ use syn::{parse_macro_input, Fields, ItemStruct};
 
 fn has_field(fields: &Fields, name: &str) -> bool {
     match fields {
-        Fields::Named(named) => named.named.iter().any(|field| {
-            field.ident.as_ref().is_some_and(|ident| ident == name)
-        }),
+        Fields::Named(named) => named
+            .named
+            .iter()
+            .any(|field| field.ident.as_ref().is_some_and(|ident| ident == name)),
         _ => false,
     }
 }
@@ -50,10 +51,22 @@ fn expand_node(mut item: ItemStruct) -> syn::Result<proc_macro2::TokenStream> {
 }
 
 fn expand_structure(mut item: ItemStruct) -> syn::Result<proc_macro2::TokenStream> {
-    add_field(&mut item, "parent", quote!(::std::sync::RwLock<Option<::hugtak_core::ParentRef>>))?;
+    add_field(
+        &mut item,
+        "parent",
+        quote!(::std::sync::RwLock<Option<::hugtak_core::ParentRef>>),
+    )?;
     add_field(&mut item, "children", quote!(::hugtak_core::RelationList))?;
-    add_field(&mut item, "other", quote!(::std::sync::RwLock<::hugtak_core::WeakNodeRef>))?;
-    add_field(&mut item, "clients", quote!(::hugtak_core::StructureClients))?;
+    add_field(
+        &mut item,
+        "other",
+        quote!(::std::sync::RwLock<::hugtak_core::WeakNodeRef>),
+    )?;
+    add_field(
+        &mut item,
+        "clients",
+        quote!(::hugtak_core::StructureClients),
+    )?;
     let name = &item.ident;
     Ok(quote! {
         #item
@@ -73,9 +86,17 @@ fn expand_structure(mut item: ItemStruct) -> syn::Result<proc_macro2::TokenStrea
 }
 
 fn expand_behavior(mut item: ItemStruct) -> syn::Result<proc_macro2::TokenStream> {
-    add_field(&mut item, "parent", quote!(::std::sync::RwLock<Option<::hugtak_core::ParentRef>>))?;
+    add_field(
+        &mut item,
+        "parent",
+        quote!(::std::sync::RwLock<Option<::hugtak_core::ParentRef>>),
+    )?;
     add_field(&mut item, "children", quote!(::hugtak_core::RelationList))?;
-    add_field(&mut item, "other", quote!(::std::sync::RwLock<::hugtak_core::WeakStructureRef>))?;
+    add_field(
+        &mut item,
+        "other",
+        quote!(::std::sync::RwLock<::hugtak_core::WeakStructureRef>),
+    )?;
     let name = &item.ident;
     Ok(quote! {
         #item
@@ -93,7 +114,10 @@ fn expand_behavior(mut item: ItemStruct) -> syn::Result<proc_macro2::TokenStream
     })
 }
 
-fn run(input: TokenStream, expand: fn(ItemStruct) -> syn::Result<proc_macro2::TokenStream>) -> TokenStream {
+fn run(
+    input: TokenStream,
+    expand: fn(ItemStruct) -> syn::Result<proc_macro2::TokenStream>,
+) -> TokenStream {
     let item = parse_macro_input!(input as ItemStruct);
     match expand(item) {
         Ok(tokens) => tokens.into(),

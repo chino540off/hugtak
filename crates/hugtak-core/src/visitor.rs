@@ -27,8 +27,15 @@ pub trait Visitor {
 
 /// Visit a node's owned relations. Does not follow non-owning clients links
 /// or a relation's non-owning other target.
-pub fn walk_node(node: &dyn Node, visitor: &mut dyn Visitor) -> Result<ControlFlow<()>, GraphError> {
-    let relations = node.relations().read().map_err(|_| GraphError::LockPoisoned)?.clone();
+pub fn walk_node(
+    node: &dyn Node,
+    visitor: &mut dyn Visitor,
+) -> Result<ControlFlow<()>, GraphError> {
+    let relations = node
+        .relations()
+        .read()
+        .map_err(|_| GraphError::LockPoisoned)?
+        .clone();
     walk_relations(&relations, visitor)
 }
 
@@ -37,7 +44,11 @@ pub fn walk_structure(
     structure: &dyn Structure,
     visitor: &mut dyn Visitor,
 ) -> Result<ControlFlow<()>, GraphError> {
-    let children = structure.children().read().map_err(|_| GraphError::LockPoisoned)?.clone();
+    let children = structure
+        .children()
+        .read()
+        .map_err(|_| GraphError::LockPoisoned)?
+        .clone();
     walk_relations(&children, visitor)
 }
 
@@ -46,7 +57,11 @@ pub fn walk_behavior(
     behavior: &dyn Behavior,
     visitor: &mut dyn Visitor,
 ) -> Result<ControlFlow<()>, GraphError> {
-    let children = behavior.children().read().map_err(|_| GraphError::LockPoisoned)?.clone();
+    let children = behavior
+        .children()
+        .read()
+        .map_err(|_| GraphError::LockPoisoned)?
+        .clone();
     walk_relations(&children, visitor)
 }
 
@@ -70,8 +85,8 @@ fn walk_relations(
 mod tests {
     use super::*;
     use crate::{
-        attach_behavior, attach_structure, attach_to_behavior, attach_to_structure,
-        behavior, node, structure, Context, NodeRef, StructureRef, BehaviorRef,
+        attach_behavior, attach_structure, attach_to_behavior, attach_to_structure, behavior, node,
+        structure, BehaviorRef, Context, NodeRef, StructureRef,
     };
     use std::sync::{Arc, RwLock};
 
@@ -100,10 +115,7 @@ mod tests {
         (value, reference)
     }
 
-    fn make_structure(
-        name: &'static str,
-        context: &Context,
-    ) -> (Arc<TestStructure>, StructureRef) {
+    fn make_structure(name: &'static str, context: &Context) -> (Arc<TestStructure>, StructureRef) {
         let undefined = context.undefined();
         let value = Arc::new(TestStructure {
             name,
@@ -116,10 +128,7 @@ mod tests {
         (value, reference)
     }
 
-    fn make_behavior(
-        name: &'static str,
-        context: &Context,
-    ) -> (Arc<TestBehavior>, BehaviorRef) {
+    fn make_behavior(name: &'static str, context: &Context) -> (Arc<TestBehavior>, BehaviorRef) {
         let unbound = context.unbound();
         let value = Arc::new(TestBehavior {
             name,
@@ -160,19 +169,13 @@ mod tests {
         let (_nested, nested_ref) = make_structure("nested", &context);
 
         attach_structure(&node_ref, &structure_ref).unwrap();
-        attach_to_structure(
-            &structure_ref,
-            RelationRef::Behavior(behavior_ref.clone()),
-        )
-        .unwrap();
-        attach_to_behavior(
-            &behavior_ref,
-            RelationRef::Structure(nested_ref.clone()),
-        )
-        .unwrap();
+        attach_to_structure(&structure_ref, RelationRef::Behavior(behavior_ref.clone())).unwrap();
+        attach_to_behavior(&behavior_ref, RelationRef::Structure(nested_ref.clone())).unwrap();
 
         let mut visitor = RecordingVisitor::default();
-        assert!(walk_node(node_ref.as_ref(), &mut visitor).unwrap().is_continue());
+        assert!(walk_node(node_ref.as_ref(), &mut visitor)
+            .unwrap()
+            .is_continue());
         assert_eq!(visitor.0, ["structure"]);
 
         visitor.0.clear();

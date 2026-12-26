@@ -20,7 +20,9 @@ pub struct SourceFile {
 }
 
 impl SourceFile {
-    pub fn new(text: impl Into<Arc<str>>) -> Self { Self { text: text.into() } }
+    pub fn new(text: impl Into<Arc<str>>) -> Self {
+        Self { text: text.into() }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -32,7 +34,10 @@ pub struct CompilationUnit {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PackageDeclaration { pub name: String, pub span: SourceSpan }
+pub struct PackageDeclaration {
+    pub name: String,
+    pub span: SourceSpan,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ImportDeclaration {
@@ -43,7 +48,9 @@ pub struct ImportDeclaration {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum TypeDeclaration { Class(ClassDeclaration) }
+pub enum TypeDeclaration {
+    Class(ClassDeclaration),
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ClassDeclaration {
@@ -92,12 +99,28 @@ pub struct ConstructorDeclaration {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Parameter { pub name: String, pub type_name: String, pub span: SourceSpan }
+pub struct Parameter {
+    pub name: String,
+    pub type_name: String,
+    pub span: SourceSpan,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Visibility { Public, Protected, Private, PackagePrivate }
+pub enum Visibility {
+    Public,
+    Protected,
+    Private,
+    PackagePrivate,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Modifier {
-    Static, Final, Abstract, Synchronized, Native, Transient, Volatile, Strictfp,
+    Static,
+    Final,
+    Abstract,
+    Synchronized,
+    Native,
+    Transient,
+    Volatile,
+    Strictfp,
 }
