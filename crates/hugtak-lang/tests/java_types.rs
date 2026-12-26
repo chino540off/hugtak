@@ -469,20 +469,88 @@ fn preserves_multiple_annotations_and_modifier_combinations() {
         }
     "#;
     let unit = parse(source).expect("multiple annotations and modifiers should parse");
-    let TypeDeclaration::Class(class) = &unit.types[0] else { panic!("expected class"); };
-    assert_eq!(class.annotations.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(), ["TypeA", "TypeB"]);
+    let TypeDeclaration::Class(class) = &unit.types[0] else {
+        panic!("expected class");
+    };
+    assert_eq!(
+        class
+            .annotations
+            .iter()
+            .map(|a| a.name.as_str())
+            .collect::<Vec<_>>(),
+        ["TypeA", "TypeB"]
+    );
     assert_eq!(class.visibility, hugtak_lang::java::Visibility::Public);
-    assert!(class.modifiers.contains(&hugtak_lang::java::Modifier::Final));
+    assert!(class
+        .modifiers
+        .contains(&hugtak_lang::java::Modifier::Final));
 
-    let field = class.members.iter().find_map(|m| if let ClassMember::Field(v) = m { Some(v) } else { None }).unwrap();
-    assert_eq!(field.annotations.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(), ["FieldA", "FieldB"]);
-    assert_eq!(field.ty.annotations.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(), ["FieldTypeA", "FieldTypeB"]);
+    let field = class
+        .members
+        .iter()
+        .find_map(|m| {
+            if let ClassMember::Field(v) = m {
+                Some(v)
+            } else {
+                None
+            }
+        })
+        .unwrap();
+    assert_eq!(
+        field
+            .annotations
+            .iter()
+            .map(|a| a.name.as_str())
+            .collect::<Vec<_>>(),
+        ["FieldA", "FieldB"]
+    );
+    assert_eq!(
+        field
+            .ty
+            .annotations
+            .iter()
+            .map(|a| a.name.as_str())
+            .collect::<Vec<_>>(),
+        ["FieldTypeA", "FieldTypeB"]
+    );
     assert_eq!(field.ty.array_annotations[0][0].name, "DimensionA");
 
-    let method = class.members.iter().find_map(|m| if let ClassMember::Method(v) = m { Some(v) } else { None }).unwrap();
-    assert_eq!(method.annotations.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(), ["MethodA", "MethodB"]);
-    assert_eq!(method.return_ty.annotations.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(), ["ReturnA", "ReturnB"]);
-    assert_eq!(method.parameters[0].annotations.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(), ["ParameterA", "ParameterB"]);
+    let method = class
+        .members
+        .iter()
+        .find_map(|m| {
+            if let ClassMember::Method(v) = m {
+                Some(v)
+            } else {
+                None
+            }
+        })
+        .unwrap();
+    assert_eq!(
+        method
+            .annotations
+            .iter()
+            .map(|a| a.name.as_str())
+            .collect::<Vec<_>>(),
+        ["MethodA", "MethodB"]
+    );
+    assert_eq!(
+        method
+            .return_ty
+            .annotations
+            .iter()
+            .map(|a| a.name.as_str())
+            .collect::<Vec<_>>(),
+        ["ReturnA", "ReturnB"]
+    );
+    assert_eq!(
+        method.parameters[0]
+            .annotations
+            .iter()
+            .map(|a| a.name.as_str())
+            .collect::<Vec<_>>(),
+        ["ParameterA", "ParameterB"]
+    );
     assert_eq!(method.parameters[0].ty.annotations[0].name, "ParameterType");
 }
 
@@ -490,8 +558,20 @@ fn preserves_multiple_annotations_and_modifier_combinations() {
 fn parses_annotations_on_each_array_dimension() {
     let source = "class Arrays { String @First [] @Second [] values; }";
     let unit = parse(source).expect("annotated array dimensions should parse");
-    let TypeDeclaration::Class(class) = &unit.types[0] else { panic!("expected class"); };
-    let field = class.members.iter().find_map(|m| if let ClassMember::Field(v) = m { Some(v) } else { None }).unwrap();
+    let TypeDeclaration::Class(class) = &unit.types[0] else {
+        panic!("expected class");
+    };
+    let field = class
+        .members
+        .iter()
+        .find_map(|m| {
+            if let ClassMember::Field(v) = m {
+                Some(v)
+            } else {
+                None
+            }
+        })
+        .unwrap();
     assert_eq!(field.ty.array_dimensions, 2);
     assert_eq!(field.ty.array_annotations.len(), 2);
     assert_eq!(field.ty.array_annotations[0][0].name, "First");
@@ -502,11 +582,31 @@ fn parses_annotations_on_each_array_dimension() {
 fn preserves_annotations_on_nested_generic_and_wildcard_types() {
     let source = "class Types { java.util.Map<@Key String, ? extends @Bound Number> values; }";
     let unit = parse(source).expect("annotated generic arguments should parse");
-    let TypeDeclaration::Class(class) = &unit.types[0] else { panic!("expected class"); };
-    let field = class.members.iter().find_map(|m| if let ClassMember::Field(v) = m { Some(v) } else { None }).unwrap();
-    let TypeArgument::Type(key) = &field.ty.arguments[0] else { panic!("expected concrete type argument"); };
+    let TypeDeclaration::Class(class) = &unit.types[0] else {
+        panic!("expected class");
+    };
+    let field = class
+        .members
+        .iter()
+        .find_map(|m| {
+            if let ClassMember::Field(v) = m {
+                Some(v)
+            } else {
+                None
+            }
+        })
+        .unwrap();
+    let TypeArgument::Type(key) = &field.ty.arguments[0] else {
+        panic!("expected concrete type argument");
+    };
     assert_eq!(key.annotations[0].name, "Key");
-    let TypeArgument::Wildcard { upper_bound: Some(bound), .. } = &field.ty.arguments[1] else { panic!("expected bounded wildcard"); };
+    let TypeArgument::Wildcard {
+        upper_bound: Some(bound),
+        ..
+    } = &field.ty.arguments[1]
+    else {
+        panic!("expected bounded wildcard");
+    };
     assert_eq!(bound.annotations[0].name, "Bound");
 }
 
@@ -527,10 +627,36 @@ fn rejects_malformed_annotation_arguments_and_array_annotations() {
 fn annotation_and_type_spans_match_exact_source_slices() {
     let source = "class Spans { @FieldTag(\"x\") private @TypeTag String @ArrayTag [] value; }";
     let unit = parse(source).expect("annotated field should parse");
-    let TypeDeclaration::Class(class) = &unit.types[0] else { panic!("expected class"); };
-    let field = class.members.iter().find_map(|m| if let ClassMember::Field(v) = m { Some(v) } else { None }).unwrap();
-    assert_eq!(field.annotations[0].span.as_str(&unit.source.text), "@FieldTag(\"x\")");
-    assert_eq!(field.ty.span.as_str(&unit.source.text), "@TypeTag String @ArrayTag []");
-    assert_eq!(field.ty.annotations[0].span.as_str(&unit.source.text), "@TypeTag");
-    assert_eq!(field.ty.array_annotations[0][0].span.as_str(&unit.source.text), "@ArrayTag");
+    let TypeDeclaration::Class(class) = &unit.types[0] else {
+        panic!("expected class");
+    };
+    let field = class
+        .members
+        .iter()
+        .find_map(|m| {
+            if let ClassMember::Field(v) = m {
+                Some(v)
+            } else {
+                None
+            }
+        })
+        .unwrap();
+    assert_eq!(
+        field.annotations[0].span.as_str(&unit.source.text),
+        "@FieldTag(\"x\")"
+    );
+    assert_eq!(
+        field.ty.span.as_str(&unit.source.text),
+        "@TypeTag String @ArrayTag []"
+    );
+    assert_eq!(
+        field.ty.annotations[0].span.as_str(&unit.source.text),
+        "@TypeTag"
+    );
+    assert_eq!(
+        field.ty.array_annotations[0][0]
+            .span
+            .as_str(&unit.source.text),
+        "@ArrayTag"
+    );
 }
