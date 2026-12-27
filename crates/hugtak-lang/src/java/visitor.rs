@@ -1,19 +1,19 @@
 //! Visitor API and default traversal for the Java syntax tree.
 //!
-//! The walking helpers follow owned AST edges in source order. Source-backed
-//! regions such as method bodies, annotation expressions, and enum arguments
-//! remain opaque spans and are deliberately not interpreted as AST children.
+//! The walking helpers follow owned AST edges in source order. Method and
+//! initializer bodies expose their block structure; statement forms not yet
+//! implemented remain source-backed and are deliberately not AST children.
 
 use std::ops::ControlFlow;
 
 use super::{
     Annotation, AnnotationArgument, AnnotationDeclaration, AnnotationExpression, AnnotationMember,
-    AnnotationValue, ClassDeclaration, ClassMember, CompilationUnit, ConstructorDeclaration,
-    EnumConstant, EnumDeclaration, FieldDeclaration, ImportDeclaration, InstanceInitializerBlock,
-    InterfaceDeclaration, InterfaceMember, JavaType, MethodDeclaration, ModuleDeclaration,
-    ModuleDirective, PackageDeclaration, Parameter, ReceiverParameter, RecordComponent,
-    RecordDeclaration, StaticInitializerBlock, TypeArgument, TypeDeclaration, TypeHeader,
-    TypeParameter,
+    AnnotationValue, BlockStatement, ClassDeclaration, ClassMember, CompilationUnit,
+    ConstructorDeclaration, EnumConstant, EnumDeclaration, FieldDeclaration, ImportDeclaration,
+    InstanceInitializerBlock, InterfaceDeclaration, InterfaceMember, JavaType, MethodDeclaration,
+    ModuleDeclaration, ModuleDirective, PackageDeclaration, Parameter, ReceiverParameter,
+    RecordComponent, RecordDeclaration, Statement, StaticInitializerBlock, TypeArgument,
+    TypeDeclaration, TypeHeader, TypeParameter,
 };
 
 /// Visits nodes in a Java AST.
@@ -137,6 +137,20 @@ pub trait JavaVisitor {
         Self: Sized,
     {
         walk_constructor(self, node)
+    }
+
+    fn visit_block_statement(&mut self, node: &BlockStatement) -> ControlFlow<Self::Break>
+    where
+        Self: Sized,
+    {
+        walk_block_statement(self, node)
+    }
+
+    fn visit_statement(&mut self, node: &Statement) -> ControlFlow<Self::Break>
+    where
+        Self: Sized,
+    {
+        walk_statement(self, node)
     }
 
     fn visit_static_initializer_block(
@@ -392,7 +406,11 @@ pub fn walk_method<V: JavaVisitor>(v: &mut V, n: &MethodDeclaration) -> ControlF
     for parameter in &n.parameters {
         v.visit_parameter(parameter)?;
     }
-    walk_types(v, &n.throws)
+    walk_types(v, &n.throws)?;
+    if let Some(body) = &n.body_ast {
+        v.visit_block_statement(body)?;
+    }
+    ControlFlow::Continue(())
 }
 
 pub fn walk_constructor<V: JavaVisitor>(
@@ -407,21 +425,41 @@ pub fn walk_constructor<V: JavaVisitor>(
     for parameter in &n.parameters {
         v.visit_parameter(parameter)?;
     }
-    walk_types(v, &n.throws)
+    walk_types(v, &n.throws)?;
+    if let Some(body) = &n.body_ast {
+        v.visit_block_statement(body)?;
+    }
+    ControlFlow::Continue(())
+}
+
+pub fn walk_block_statement<V: JavaVisitor>(
+    v: &mut V,
+    n: &BlockStatement,
+) -> ControlFlow<V::Break> {
+    for statement in &n.statements {
+        v.visit_statement(statement)?;
+    }
+    ControlFlow::Continue(())
+}
+
+pub fn walk_statement<V: JavaVisitor>(v: &mut V, n: &Statement) -> ControlFlow<V::Break> {
+    match n {
+        Statement::Block(value) => v.visit_block_statement(value),
+    }
 }
 
 pub fn walk_static_initializer_block<V: JavaVisitor>(
-    _v: &mut V,
-    _n: &StaticInitializerBlock,
+    v: &mut V,
+    n: &StaticInitializerBlock,
 ) -> ControlFlow<V::Break> {
-    ControlFlow::Continue(())
+    v.visit_block_statement(&n.block)
 }
 
 pub fn walk_instance_initializer_block<V: JavaVisitor>(
-    _v: &mut V,
-    _n: &InstanceInitializerBlock,
+    v: &mut V,
+    n: &InstanceInitializerBlock,
 ) -> ControlFlow<V::Break> {
-    ControlFlow::Continue(())
+    v.visit_block_statement(&n.block)
 }
 
 pub fn walk_receiver_parameter<V: JavaVisitor>(

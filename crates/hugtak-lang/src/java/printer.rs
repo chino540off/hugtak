@@ -9,17 +9,18 @@ use std::ops::ControlFlow;
 use super::visitor::JavaVisitor;
 use super::{
     walk_annotation, walk_annotation_argument, walk_annotation_expression, walk_annotation_member,
-    walk_annotation_value, walk_class, walk_class_member, walk_constructor, walk_enum,
-    walk_enum_constant, walk_field, walk_instance_initializer_block, walk_interface,
+    walk_annotation_value, walk_block_statement, walk_class, walk_class_member, walk_constructor,
+    walk_enum, walk_enum_constant, walk_field, walk_instance_initializer_block, walk_interface,
     walk_interface_member, walk_java_type, walk_method, walk_module, walk_package, walk_parameter,
-    walk_receiver_parameter, walk_record, walk_record_component, walk_static_initializer_block,
-    walk_type_argument, walk_type_declaration, walk_type_header, walk_type_parameter, Annotation,
-    AnnotationArgument, AnnotationDeclaration, AnnotationMember, AnnotationValue, ClassDeclaration,
-    ClassMember, CompilationUnit, ConstructorDeclaration, EnumConstant, EnumDeclaration,
-    FieldDeclaration, ImportDeclaration, InstanceInitializerBlock, InterfaceDeclaration,
-    InterfaceMember, JavaType, MethodDeclaration, Modifier, ModuleDeclaration, ModuleDirective,
-    PackageDeclaration, Parameter, ReceiverParameter, RecordComponent, RecordDeclaration,
-    SourceSpan, StaticInitializerBlock, TypeArgument, TypeDeclaration, TypeHeader, TypeParameter,
+    walk_receiver_parameter, walk_record, walk_record_component, walk_statement,
+    walk_static_initializer_block, walk_type_argument, walk_type_declaration, walk_type_header,
+    walk_type_parameter, Annotation, AnnotationArgument, AnnotationDeclaration, AnnotationMember,
+    AnnotationValue, BlockStatement, ClassDeclaration, ClassMember, CompilationUnit,
+    ConstructorDeclaration, EnumConstant, EnumDeclaration, FieldDeclaration, ImportDeclaration,
+    InstanceInitializerBlock, InterfaceDeclaration, InterfaceMember, JavaType, MethodDeclaration,
+    Modifier, ModuleDeclaration, ModuleDirective, PackageDeclaration, Parameter, ReceiverParameter,
+    RecordComponent, RecordDeclaration, SourceSpan, Statement, StaticInitializerBlock,
+    TypeArgument, TypeDeclaration, TypeHeader, TypeParameter,
 };
 
 /// Options controlling optional details in structural AST output.
@@ -316,6 +317,17 @@ impl JavaVisitor for Printer<'_> {
         let _ = walk_constructor(self, node);
         self.close();
         ControlFlow::Continue(())
+    }
+
+    fn visit_block_statement(&mut self, node: &BlockStatement) -> ControlFlow<()> {
+        self.open("BlockStatement", Some(node.span));
+        let _ = walk_block_statement(self, node);
+        self.close();
+        ControlFlow::Continue(())
+    }
+
+    fn visit_statement(&mut self, node: &Statement) -> ControlFlow<()> {
+        walk_statement(self, node)
     }
 
     fn visit_static_initializer_block(&mut self, node: &StaticInitializerBlock) -> ControlFlow<()> {

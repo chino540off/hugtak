@@ -119,17 +119,34 @@ pub enum ClassMember {
     NestedType(Box<TypeDeclaration>),
 }
 
-/// A static initializer block. Its body remains an opaque source span.
+/// A block and the nested blocks directly contained in it.
+///
+/// Non-block statements remain source-backed and are not represented yet.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct StaticInitializerBlock {
-    pub body: SourceSpan,
+pub struct BlockStatement {
+    pub statements: Vec<Statement>,
     pub span: SourceSpan,
 }
 
-/// An instance initializer block. Its body remains an opaque source span.
+/// A statement node currently supported by the incremental statement parser.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Statement {
+    Block(BlockStatement),
+}
+
+/// A static initializer block. Its source span is retained alongside its AST.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StaticInitializerBlock {
+    pub body: SourceSpan,
+    pub block: BlockStatement,
+    pub span: SourceSpan,
+}
+
+/// An instance initializer block. Its source span is retained alongside its AST.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InstanceInitializerBlock {
     pub body: SourceSpan,
+    pub block: BlockStatement,
     pub span: SourceSpan,
 }
 
@@ -157,6 +174,7 @@ pub struct MethodDeclaration {
     pub visibility: Visibility,
     pub modifiers: Vec<Modifier>,
     pub body: Option<SourceSpan>,
+    pub body_ast: Option<BlockStatement>,
     pub span: SourceSpan,
 }
 
@@ -171,6 +189,7 @@ pub struct ConstructorDeclaration {
     pub visibility: Visibility,
     pub modifiers: Vec<Modifier>,
     pub body: Option<SourceSpan>,
+    pub body_ast: Option<BlockStatement>,
     pub span: SourceSpan,
 }
 

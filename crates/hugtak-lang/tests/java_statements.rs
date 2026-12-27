@@ -1,0 +1,89 @@
+#![cfg(feature = "java")]
+
+use std::ops::ControlFlow;
+
+use hugtak_lang::java::{
+    parse, print_java_ast, walk_compilation_unit, BlockStatement, ClassMember,
+    JavaAstPrinterOptions, JavaVisitor, Statement,
+};
+
+#[test]
+fn parses_method_blocks_and_nested_blocks_with_original_spans() {
+    let source = "class Example { void run() { { int value = 1; { value++; } } } }";
+    let unit = parse(source).unwrap();
+    let hugtak_lang::java::TypeDeclaration::Class(class) = &unit.types[0] else {
+        panic!("expected class declaration");
+    };
+    let ClassMember::Method(method) = &class.members[0] else {
+        panic!("expected method declaration");
+    };
+
+    let body = method.body_ast.as_ref().expect("method body AST");
+    assert_eq!(body.span, method.body.unwrap());
+    assert_eq!(
+        body.span.as_str(source),
+        "{ { int value = 1; { value++; } } }"
+    );
+    assert_eq!(body.statements.len(), 1);
+
+    let outer = match &body.statements[0] {
+        Statement::Block(block) => block,
+        _ => panic!("expected nested block"),
+    };
+    assert_eq!(outer.statements.len(), 1);
+    let inner = match &outer.statements[0] {
+        Statement::Block(block) => block,
+        _ => panic!("expected nested block"),
+    };
+    assert!(inner.statements.is_empty());
+    assert_eq!(inner.span.as_str(source), "{ value++; }");
+}
+
+#[derive(Default)]
+struct BlockRecorder(Vec<BlockStatement>);
+
+impl JavaVisitor for BlockRecorder {
+    type Break = ();
+
+    fn visit_block_statement(&mut self, node: &BlockStatement) -> ControlFlow<()> {
+        self.0.push(node.clone());
+        hugtak_lang::java::walk_block_statement(self, node)
+    }
+
+    fn visit_statement(&mut self, node: &Statement) -> ControlFlow<()> {
+        hugtak_lang::java::walk_statement(self, node)
+    }
+}
+
+#[test]
+fn visitor_traverses_method_constructor_and_initializer_blocks() {
+    let unit =
+        parse("class Example { static { { } } { { } } Example() { { } } void run() { { } } }")
+            .unwrap();
+    let mut visitor = BlockRecorder::default();
+    assert_eq!(
+        walk_compilation_unit(&mut visitor, &unit),
+        ControlFlow::Continue(())
+    );
+
+    // Four body blocks and four nested blocks, visited in source order.
+    assert_eq!(visitor.0.len(), 8);
+    assert!(visitor
+        .0
+        .windows(2)
+        .all(|pair| pair[0].span.start < pair[1].span.start));
+}
+
+#[test]
+fn structural_printer_includes_block_nodes_and_spans() {
+    let unit = parse("class Example { void run() { { } } }").unwrap();
+    let output = print_java_ast(
+        &unit,
+        JavaAstPrinterOptions {
+            show_spans: true,
+            show_source_fragments: false,
+        },
+    );
+    assert_eq!(output.matches("BlockStatement").count(), 2);
+    assert!(output.contains("BlockStatement @"));
+}

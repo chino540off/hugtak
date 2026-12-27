@@ -433,6 +433,7 @@ fn parse_interface_member(pair: Pair<Rule>) -> Vec<InterfaceMember> {
             let mut receiver = None;
             let mut throws = Vec::new();
             let mut body = None;
+            let mut body_ast = None;
             for child in declaration.into_inner() {
                 match child.as_rule() {
                     Rule::type_parameters => type_parameters = parse_type_parameters(child),
@@ -451,7 +452,10 @@ fn parse_interface_member(pair: Pair<Rule>) -> Vec<InterfaceMember> {
                             .map(parse_java_type)
                             .collect();
                     }
-                    Rule::block => body = Some(span(&child)),
+                    Rule::block => {
+                        body = Some(span(&child));
+                        body_ast = Some(parse_block(child));
+                    }
                     _ => {}
                 }
             }
@@ -467,6 +471,7 @@ fn parse_interface_member(pair: Pair<Rule>) -> Vec<InterfaceMember> {
                 visibility,
                 modifiers,
                 body,
+                body_ast,
                 span: source_span,
             })]
         }
@@ -575,9 +580,12 @@ fn parse_member(pair: Pair<Rule>) -> Option<Vec<ClassMember>> {
                 .into_inner()
                 .find(|child| child.as_rule() == Rule::block)
                 .expect("static initializer has a block");
+            let body_span = span(&body);
+            let block = parse_block(body);
             Some(vec![ClassMember::StaticInitializer(
                 StaticInitializerBlock {
-                    body: span(&body),
+                    body: body_span,
+                    block,
                     span: source_span,
                 },
             )])
@@ -587,9 +595,12 @@ fn parse_member(pair: Pair<Rule>) -> Option<Vec<ClassMember>> {
                 .into_inner()
                 .find(|child| child.as_rule() == Rule::block)
                 .expect("instance initializer has a block");
+            let body_span = span(&body);
+            let block = parse_block(body);
             Some(vec![ClassMember::InstanceInitializer(
                 InstanceInitializerBlock {
-                    body: span(&body),
+                    body: body_span,
+                    block,
                     span: source_span,
                 },
             )])
@@ -642,6 +653,7 @@ fn parse_member(pair: Pair<Rule>) -> Option<Vec<ClassMember>> {
             let mut receiver = None;
             let mut throws = Vec::new();
             let mut body = None;
+            let mut body_ast = None;
             for child in declaration.into_inner() {
                 match child.as_rule() {
                     Rule::type_parameters => type_parameters = parse_type_parameters(child),
@@ -660,7 +672,10 @@ fn parse_member(pair: Pair<Rule>) -> Option<Vec<ClassMember>> {
                             .map(parse_java_type)
                             .collect();
                     }
-                    Rule::block => body = Some(span(&child)),
+                    Rule::block => {
+                        body = Some(span(&child));
+                        body_ast = Some(parse_block(child));
+                    }
                     _ => {}
                 }
             }
@@ -676,16 +691,21 @@ fn parse_member(pair: Pair<Rule>) -> Option<Vec<ClassMember>> {
                 visibility,
                 modifiers,
                 body,
+                body_ast,
                 span: source_span,
             })])
         }
         Rule::compact_constructor_decl => {
             let mut constructor_name = String::new();
             let mut body = None;
+            let mut body_ast = None;
             for child in declaration.into_inner() {
                 match child.as_rule() {
                     Rule::identifier => constructor_name = child.as_str().to_owned(),
-                    Rule::block => body = Some(span(&child)),
+                    Rule::block => {
+                        body = Some(span(&child));
+                        body_ast = Some(parse_block(child));
+                    }
                     _ => {}
                 }
             }
@@ -699,6 +719,7 @@ fn parse_member(pair: Pair<Rule>) -> Option<Vec<ClassMember>> {
                 visibility,
                 modifiers,
                 body,
+                body_ast,
                 span: source_span,
             })])
         }
@@ -709,6 +730,7 @@ fn parse_member(pair: Pair<Rule>) -> Option<Vec<ClassMember>> {
             let mut receiver = None;
             let mut throws = Vec::new();
             let mut body = None;
+            let mut body_ast = None;
             for child in declaration.into_inner() {
                 match child.as_rule() {
                     Rule::type_parameters => type_parameters = parse_type_parameters(child),
@@ -723,7 +745,10 @@ fn parse_member(pair: Pair<Rule>) -> Option<Vec<ClassMember>> {
                             .map(parse_java_type)
                             .collect();
                     }
-                    Rule::block => body = Some(span(&child)),
+                    Rule::block => {
+                        body = Some(span(&child));
+                        body_ast = Some(parse_block(child));
+                    }
                     _ => {}
                 }
             }
@@ -737,10 +762,24 @@ fn parse_member(pair: Pair<Rule>) -> Option<Vec<ClassMember>> {
                 visibility,
                 modifiers,
                 body,
+                body_ast,
                 span: source_span,
             })])
         }
         _ => None,
+    }
+}
+
+fn parse_block(pair: Pair<Rule>) -> BlockStatement {
+    let source_span = span(&pair);
+    let statements = pair
+        .into_inner()
+        .filter(|child| child.as_rule() == Rule::block)
+        .map(|child| Statement::Block(parse_block(child)))
+        .collect();
+    BlockStatement {
+        statements,
+        span: source_span,
     }
 }
 
