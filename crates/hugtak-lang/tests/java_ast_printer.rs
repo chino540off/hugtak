@@ -61,6 +61,14 @@ fn prints_modules_annotations_records_enums_and_nested_types() {
 }
 
 #[test]
+fn prints_receiver_parameters() {
+    let unit = parse("class Example { void method(Example this, String value) {} }").unwrap();
+    let output = print_java_ast(&unit, JavaAstPrinterOptions::default());
+
+    assert!(output.contains("ReceiverParameter this type=Example"));
+}
+
+#[test]
 fn prints_static_initializer_blocks_with_optional_source_fragments() {
     let source = "class Example { { initializeInstance(); } static { initializeStatic(); } }";
     let unit = parse(source).unwrap();

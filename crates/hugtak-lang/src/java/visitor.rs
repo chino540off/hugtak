@@ -11,8 +11,9 @@ use super::{
     AnnotationValue, ClassDeclaration, ClassMember, CompilationUnit, ConstructorDeclaration,
     EnumConstant, EnumDeclaration, FieldDeclaration, ImportDeclaration, InstanceInitializerBlock,
     InterfaceDeclaration, InterfaceMember, JavaType, MethodDeclaration, ModuleDeclaration,
-    ModuleDirective, PackageDeclaration, Parameter, RecordComponent, RecordDeclaration,
-    StaticInitializerBlock, TypeArgument, TypeDeclaration, TypeHeader, TypeParameter,
+    ModuleDirective, PackageDeclaration, Parameter, ReceiverParameter, RecordComponent,
+    RecordDeclaration, StaticInitializerBlock, TypeArgument, TypeDeclaration, TypeHeader,
+    TypeParameter,
 };
 
 /// Visits nodes in a Java AST.
@@ -156,6 +157,13 @@ pub trait JavaVisitor {
         Self: Sized,
     {
         walk_instance_initializer_block(self, node)
+    }
+
+    fn visit_receiver_parameter(&mut self, node: &ReceiverParameter) -> ControlFlow<Self::Break>
+    where
+        Self: Sized,
+    {
+        walk_receiver_parameter(self, node)
     }
 
     fn visit_parameter(&mut self, node: &Parameter) -> ControlFlow<Self::Break>
@@ -378,6 +386,9 @@ pub fn walk_method<V: JavaVisitor>(v: &mut V, n: &MethodDeclaration) -> ControlF
     walk_annotations(v, &n.annotations)?;
     walk_type_parameters(v, &n.type_parameters)?;
     v.visit_java_type(&n.return_ty)?;
+    if let Some(receiver) = &n.receiver {
+        v.visit_receiver_parameter(receiver)?;
+    }
     for parameter in &n.parameters {
         v.visit_parameter(parameter)?;
     }
@@ -390,6 +401,9 @@ pub fn walk_constructor<V: JavaVisitor>(
 ) -> ControlFlow<V::Break> {
     walk_annotations(v, &n.annotations)?;
     walk_type_parameters(v, &n.type_parameters)?;
+    if let Some(receiver) = &n.receiver {
+        v.visit_receiver_parameter(receiver)?;
+    }
     for parameter in &n.parameters {
         v.visit_parameter(parameter)?;
     }
@@ -408,6 +422,14 @@ pub fn walk_instance_initializer_block<V: JavaVisitor>(
     _n: &InstanceInitializerBlock,
 ) -> ControlFlow<V::Break> {
     ControlFlow::Continue(())
+}
+
+pub fn walk_receiver_parameter<V: JavaVisitor>(
+    v: &mut V,
+    n: &ReceiverParameter,
+) -> ControlFlow<V::Break> {
+    walk_annotations(v, &n.annotations)?;
+    v.visit_java_type(&n.ty)
 }
 
 pub fn walk_parameter<V: JavaVisitor>(v: &mut V, n: &Parameter) -> ControlFlow<V::Break> {

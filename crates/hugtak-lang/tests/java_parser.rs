@@ -336,6 +336,56 @@ fn requires_varargs_parameter_to_be_last() {
 }
 
 #[test]
+fn parses_unqualified_and_qualified_receiver_parameters() {
+    let source = r#"
+        class Outer {
+            class Inner {
+                void own(@Receiver Inner this, String value) {}
+                Inner(Outer Outer.this, String... values) {}
+            }
+        }
+    "#;
+    let unit = parse(source).unwrap();
+    let TypeDeclaration::Class(outer) = &unit.types[0] else {
+        panic!("expected outer class");
+    };
+    let ClassMember::NestedType(inner) = &outer.members[0] else {
+        panic!("expected nested class");
+    };
+    let TypeDeclaration::Class(inner) = inner.as_ref() else {
+        panic!("expected inner class");
+    };
+
+    let ClassMember::Method(method) = &inner.members[0] else {
+        panic!("expected method");
+    };
+    let receiver = method.receiver.as_ref().expect("method receiver");
+    assert_eq!(receiver.ty.name, "Inner");
+    assert_eq!(receiver.qualifier, None);
+    assert_eq!(receiver.annotations[0].name, "Receiver");
+    assert_eq!(
+        receiver.span.as_str(&unit.source.text),
+        "@Receiver Inner this"
+    );
+    assert_eq!(method.parameters[0].name, "value");
+
+    let ClassMember::Constructor(constructor) = &inner.members[1] else {
+        panic!("expected constructor");
+    };
+    let receiver = constructor.receiver.as_ref().expect("constructor receiver");
+    assert_eq!(receiver.ty.name, "Outer");
+    assert_eq!(receiver.qualifier.as_deref(), Some("Outer"));
+    assert_eq!(receiver.span.as_str(&unit.source.text), "Outer Outer.this");
+    assert!(constructor.parameters[0].is_varargs);
+}
+
+#[test]
+fn rejects_receiver_parameters_after_regular_parameters_or_more_than_once() {
+    assert!(parse("class Example { void invalid(String value, Example this) {} }").is_err());
+    assert!(parse("class Example { void invalid(Example this, Example other.this) {} }").is_err());
+}
+
+#[test]
 fn defaults_to_java_25_without_preview_features() {
     let unit = parse("class Sample {}").unwrap();
 

@@ -152,6 +152,7 @@ pub struct MethodDeclaration {
     pub return_type: String,
     pub return_ty: JavaType,
     pub parameters: Vec<Parameter>,
+    pub receiver: Option<ReceiverParameter>,
     pub throws: Vec<JavaType>,
     pub visibility: Visibility,
     pub modifiers: Vec<Modifier>,
@@ -165,10 +166,19 @@ pub struct ConstructorDeclaration {
     pub annotations: Vec<Annotation>,
     pub type_parameters: Vec<TypeParameter>,
     pub parameters: Vec<Parameter>,
+    pub receiver: Option<ReceiverParameter>,
     pub throws: Vec<JavaType>,
     pub visibility: Visibility,
     pub modifiers: Vec<Modifier>,
     pub body: Option<SourceSpan>,
+    pub span: SourceSpan,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReceiverParameter {
+    pub ty: JavaType,
+    pub qualifier: Option<String>,
+    pub annotations: Vec<Annotation>,
     pub span: SourceSpan,
 }
 

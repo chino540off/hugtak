@@ -58,9 +58,11 @@ field_decl = { type_name ~ variable_declarator ~ ("," ~ variable_declarator)* ~ 
 variable_declarator = { identifier ~ (("[" ~ "]")* ~ ("=" ~ field_initializer)?) }
 field_initializer = { (!("," | ";") ~ ANY)+ }
 
-formal_parameters = { "(" ~ (formal_parameter ~ ",")* ~ (varargs_parameter | formal_parameter)? ~ ")" }
-formal_parameter = { annotation* ~ type_name ~ identifier }
-varargs_parameter = { annotation* ~ type_name ~ "..." ~ identifier }
+formal_parameters = { "(" ~ (receiver_parameter ~ ("," ~ parameter_list)? | parameter_list)? ~ ")" }
+parameter_list = { (formal_parameter ~ ",")* ~ (varargs_parameter | formal_parameter) }
+receiver_parameter = { annotation* ~ type_name ~ (identifier ~ ".")? ~ "this" }
+formal_parameter = { annotation* ~ type_name ~ !"this" ~ identifier }
+varargs_parameter = { annotation* ~ type_name ~ "..." ~ !"this" ~ identifier }
 
 type_name = { annotation* ~ (primitive_type | qualified_name) ~ type_arguments? ~ array_suffix* }
 type_arguments = { "<" ~ type_argument ~ ("," ~ type_argument)* ~ ">" }

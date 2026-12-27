@@ -430,6 +430,7 @@ fn parse_interface_member(pair: Pair<Rule>) -> Vec<InterfaceMember> {
             let mut name = String::new();
             let mut type_parameters = Vec::new();
             let mut parameters = Vec::new();
+            let mut receiver = None;
             let mut throws = Vec::new();
             let mut body = None;
             for child in declaration.into_inner() {
@@ -440,7 +441,9 @@ fn parse_interface_member(pair: Pair<Rule>) -> Vec<InterfaceMember> {
                         return_ty = Some(parse_java_type(child));
                     }
                     Rule::identifier => name = child.as_str().to_owned(),
-                    Rule::formal_parameters => parameters = parse_parameters(child),
+                    Rule::formal_parameters => {
+                        (receiver, parameters) = parse_formal_parameters(child);
+                    }
                     Rule::type_list => {
                         throws = child
                             .into_inner()
@@ -459,6 +462,7 @@ fn parse_interface_member(pair: Pair<Rule>) -> Vec<InterfaceMember> {
                 return_type,
                 return_ty: return_ty.expect("interface method has a return type"),
                 parameters,
+                receiver,
                 throws,
                 visibility,
                 modifiers,
@@ -635,6 +639,7 @@ fn parse_member(pair: Pair<Rule>) -> Option<Vec<ClassMember>> {
             let mut method_name = String::new();
             let mut type_parameters = Vec::new();
             let mut parameters = Vec::new();
+            let mut receiver = None;
             let mut throws = Vec::new();
             let mut body = None;
             for child in declaration.into_inner() {
@@ -645,7 +650,9 @@ fn parse_member(pair: Pair<Rule>) -> Option<Vec<ClassMember>> {
                         return_ty = Some(parse_java_type(child));
                     }
                     Rule::identifier => method_name = child.as_str().to_owned(),
-                    Rule::formal_parameters => parameters = parse_parameters(child),
+                    Rule::formal_parameters => {
+                        (receiver, parameters) = parse_formal_parameters(child);
+                    }
                     Rule::type_list => {
                         throws = child
                             .into_inner()
@@ -664,6 +671,7 @@ fn parse_member(pair: Pair<Rule>) -> Option<Vec<ClassMember>> {
                 return_type,
                 return_ty: return_ty.expect("method has a return type"),
                 parameters,
+                receiver,
                 throws,
                 visibility,
                 modifiers,
@@ -686,6 +694,7 @@ fn parse_member(pair: Pair<Rule>) -> Option<Vec<ClassMember>> {
                 annotations: annotations.clone(),
                 type_parameters: Vec::new(),
                 parameters: Vec::new(),
+                receiver: None,
                 throws: Vec::new(),
                 visibility,
                 modifiers,
@@ -697,13 +706,16 @@ fn parse_member(pair: Pair<Rule>) -> Option<Vec<ClassMember>> {
             let mut constructor_name = String::new();
             let mut type_parameters = Vec::new();
             let mut parameters = Vec::new();
+            let mut receiver = None;
             let mut throws = Vec::new();
             let mut body = None;
             for child in declaration.into_inner() {
                 match child.as_rule() {
                     Rule::type_parameters => type_parameters = parse_type_parameters(child),
                     Rule::identifier => constructor_name = child.as_str().to_owned(),
-                    Rule::formal_parameters => parameters = parse_parameters(child),
+                    Rule::formal_parameters => {
+                        (receiver, parameters) = parse_formal_parameters(child);
+                    }
                     Rule::type_list => {
                         throws = child
                             .into_inner()
@@ -720,6 +732,7 @@ fn parse_member(pair: Pair<Rule>) -> Option<Vec<ClassMember>> {
                 annotations: annotations.clone(),
                 type_parameters,
                 parameters,
+                receiver,
                 throws,
                 visibility,
                 modifiers,
@@ -1096,6 +1109,40 @@ fn parse_annotation_member(pair: Pair<Rule>) -> AnnotationMember {
         annotations,
         return_type: return_type.expect("annotation member has a return type"),
         default_value,
+        span: source_span,
+    }
+}
+
+fn parse_formal_parameters(pair: Pair<Rule>) -> (Option<ReceiverParameter>, Vec<Parameter>) {
+    let mut receiver = None;
+    let mut parameters = Vec::new();
+    for child in pair.into_inner() {
+        match child.as_rule() {
+            Rule::receiver_parameter => receiver = Some(parse_receiver_parameter(child)),
+            Rule::parameter_list => parameters = parse_parameters(child),
+            _ => {}
+        }
+    }
+    (receiver, parameters)
+}
+
+fn parse_receiver_parameter(pair: Pair<Rule>) -> ReceiverParameter {
+    let source_span = span(&pair);
+    let mut ty = None;
+    let mut qualifier = None;
+    let mut annotations = Vec::new();
+    for child in pair.into_inner() {
+        match child.as_rule() {
+            Rule::annotation => annotations.push(parse_annotation(child)),
+            Rule::type_name => ty = Some(parse_java_type(child)),
+            Rule::identifier => qualifier = Some(child.as_str().to_owned()),
+            _ => {}
+        }
+    }
+    ReceiverParameter {
+        ty: ty.expect("receiver parameter has a type"),
+        qualifier,
+        annotations,
         span: source_span,
     }
 }

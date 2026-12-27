@@ -5,7 +5,7 @@ use std::ops::ControlFlow;
 use hugtak_lang::java::{
     parse, walk_compilation_unit, Annotation, AnnotationExpression, ClassDeclaration,
     CompilationUnit, FieldDeclaration, InstanceInitializerBlock, JavaVisitor, MethodDeclaration,
-    StaticInitializerBlock, TypeDeclaration,
+    ReceiverParameter, StaticInitializerBlock, TypeDeclaration,
 };
 
 #[derive(Default)]
@@ -47,6 +47,11 @@ impl JavaVisitor for Recorder {
         hugtak_lang::java::walk_instance_initializer_block(self, node)
     }
 
+    fn visit_receiver_parameter(&mut self, node: &ReceiverParameter) -> ControlFlow<Self::Break> {
+        self.events.push(format!("receiver:{}", node.ty.name));
+        hugtak_lang::java::walk_receiver_parameter(self, node)
+    }
+
     fn visit_annotation(&mut self, node: &Annotation) -> ControlFlow<Self::Break> {
         self.events.push(format!("annotation:{}", node.name));
         hugtak_lang::java::walk_annotation(self, node)
@@ -59,6 +64,21 @@ impl JavaVisitor for Recorder {
         self.events.push(format!("expression:{:?}", node.kind));
         hugtak_lang::java::walk_annotation_expression(self, node)
     }
+}
+
+#[test]
+fn visits_receiver_parameters() {
+    let unit = parse("class Example { void method(Example this, String value) {} }").unwrap();
+    let mut recorder = Recorder::default();
+    assert_eq!(
+        walk_compilation_unit(&mut recorder, &unit),
+        ControlFlow::Continue(())
+    );
+
+    assert!(recorder
+        .events
+        .iter()
+        .any(|event| event == "receiver:Example"));
 }
 
 #[test]
