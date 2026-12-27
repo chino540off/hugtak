@@ -631,7 +631,6 @@ impl JavaVisitor for StatementRecorder {
             Statement::Try(_) => "try",
             Statement::Synchronized(_) => "synchronized",
             Statement::Switch(_) => "switch",
-            Statement::Yield(_) => "yield",
         });
         walk_statement(self, node)
     }

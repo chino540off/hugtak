@@ -162,6 +162,7 @@ pub enum Statement {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SwitchStatement {
     pub selector: SourceSpan,
+    pub selector_ast: Option<AnnotationExpression>,
     pub cases: Vec<SwitchCase>,
     pub span: SourceSpan,
 }
@@ -184,6 +185,7 @@ pub struct SwitchLabel {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SynchronizedStatement {
     pub expression: SourceSpan,
+    pub expression_ast: Option<AnnotationExpression>,
     pub body: BlockStatement,
     pub span: SourceSpan,
 }
@@ -207,19 +209,23 @@ pub struct CatchClause {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReturnStatement {
     pub expression: Option<SourceSpan>,
+    pub expression_ast: Option<AnnotationExpression>,
     pub span: SourceSpan,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ThrowStatement {
     pub expression: SourceSpan,
+    pub expression_ast: Option<AnnotationExpression>,
     pub span: SourceSpan,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AssertStatement {
-    /// The condition and optional detail expression remain source-backed.
     pub expression: SourceSpan,
+    pub expression_ast: Option<AnnotationExpression>,
+    pub detail: Option<SourceSpan>,
+    pub detail_ast: Option<AnnotationExpression>,
     pub span: SourceSpan,
 }
 
@@ -246,7 +252,9 @@ pub struct LabeledStatement {
 pub struct ForStatement {
     pub initializer: Option<SourceSpan>,
     pub condition: Option<SourceSpan>,
+    pub condition_ast: Option<AnnotationExpression>,
     pub update: Option<SourceSpan>,
+    pub update_asts: Vec<AnnotationExpression>,
     pub body: Box<Statement>,
     pub span: SourceSpan,
 }
@@ -255,6 +263,7 @@ pub struct ForStatement {
 pub struct EnhancedForStatement {
     pub variable: SourceSpan,
     pub iterable: SourceSpan,
+    pub iterable_ast: Option<AnnotationExpression>,
     pub body: Box<Statement>,
     pub span: SourceSpan,
 }
@@ -262,6 +271,7 @@ pub struct EnhancedForStatement {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WhileStatement {
     pub condition: SourceSpan,
+    pub condition_ast: Option<AnnotationExpression>,
     pub body: Box<Statement>,
     pub span: SourceSpan,
 }
@@ -270,12 +280,14 @@ pub struct WhileStatement {
 pub struct DoWhileStatement {
     pub body: Box<Statement>,
     pub condition: SourceSpan,
+    pub condition_ast: Option<AnnotationExpression>,
     pub span: SourceSpan,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IfStatement {
     pub condition: SourceSpan,
+    pub condition_ast: Option<AnnotationExpression>,
     pub then_branch: Box<Statement>,
     pub else_branch: Option<Box<Statement>>,
     pub span: SourceSpan,
@@ -289,6 +301,7 @@ pub struct EmptyStatement {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExpressionStatement {
     pub expression: SourceSpan,
+    pub expression_ast: Option<AnnotationExpression>,
     pub span: SourceSpan,
 }
 
@@ -307,6 +320,7 @@ pub struct LocalVariableDeclaration {
 pub struct VariableDeclarator {
     pub name: String,
     pub initializer: Option<SourceSpan>,
+    pub initializer_ast: Option<AnnotationExpression>,
     pub span: SourceSpan,
 }
 
