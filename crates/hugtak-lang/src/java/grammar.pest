@@ -1,35 +1,84 @@
-WHITESPACE = _{ " " | "\t" | "\r" | "\n" | line_comment | block_comment }
-line_comment = _{ "//" ~ (!"\n" ~ ANY)* }
+WHITESPACE = _{ " " | "\t" | "\r" | "
+" | line_comment | block_comment }
+line_comment = _{ "//" ~ (!"
+" ~ ANY)* }
 block_comment = _{ "/*" ~ (!"*/" ~ ANY)* ~ "*/" }
 
-compilation_unit = { SOI ~ package_decl? ~ import_decl* ~ class_decl* ~ EOI }
-package_decl = { "package" ~ qualified_name ~ ";" }
+compilation_unit = { SOI ~ (module_decl | package_decl? ~ import_decl* ~ type_decl*) ~ EOI }
+package_decl = { annotation* ~ "package" ~ qualified_name ~ ";" }
 import_decl = { "import" ~ "static"? ~ qualified_name ~ ("." ~ "*")? ~ ";" }
 
-class_decl = { modifiers ~ "class" ~ identifier ~ class_body }
-class_body = { "{" ~ class_member* ~ "}" }
-class_member = { modifiers ~ (constructor_decl | method_decl | field_decl | ";") }
+module_decl = { annotation* ~ "open"? ~ "module" ~ qualified_name ~ "{" ~ module_directive* ~ "}" }
+module_directive = { requires_directive | exports_directive | opens_directive | uses_directive | provides_directive }
+requires_directive = { "requires" ~ ("static" ~ "transitive"? | "transitive" ~ "static"?)? ~ qualified_name ~ ";" }
+exports_directive = { "exports" ~ qualified_name ~ ("to" ~ qualified_name ~ ("," ~ qualified_name)*)? ~ ";" }
+opens_directive = { "opens" ~ qualified_name ~ ("to" ~ qualified_name ~ ("," ~ qualified_name)*)? ~ ";" }
+uses_directive = { "uses" ~ qualified_name ~ ";" }
+provides_directive = { "provides" ~ qualified_name ~ "with" ~ qualified_name ~ ("," ~ qualified_name)* ~ ";" }
 
-constructor_decl = { identifier ~ formal_parameters ~ block }
-method_decl = { type_name ~ identifier ~ formal_parameters ~ (block | ";") }
+type_decl = _{ class_decl | interface_decl | enum_decl | record_decl | annotation_decl }
+class_decl = { annotation* ~ modifiers ~ "class" ~ identifier ~ type_parameters? ~ class_extends? ~ class_implements? ~ class_permits? ~ class_body }
+interface_decl = { annotation* ~ modifiers ~ "interface" ~ identifier ~ type_parameters? ~ interface_extends? ~ class_permits? ~ interface_body }
+enum_decl = { annotation* ~ modifiers ~ "enum" ~ identifier ~ enum_implements? ~ enum_body }
+record_decl = { annotation* ~ modifiers ~ "record" ~ identifier ~ type_parameters? ~ record_components ~ record_implements? ~ class_body }
+annotation_decl = { annotation* ~ modifiers ~ "@" ~ "interface" ~ identifier ~ annotation_body }
+
+class_extends = { "extends" ~ type_name }
+class_implements = { "implements" ~ type_list }
+class_permits = { "permits" ~ type_list }
+interface_extends = { "extends" ~ type_list }
+enum_implements = { "implements" ~ type_list }
+record_implements = { "implements" ~ type_list }
+type_list = { type_name ~ ("," ~ type_name)* }
+
+type_parameters = { "<" ~ type_parameter ~ ("," ~ type_parameter)* ~ ">" }
+type_parameter = { annotation* ~ identifier ~ ("extends" ~ type_name ~ ("&" ~ type_name)*)? }
+
+class_body = { "{" ~ class_member* ~ "}" }
+interface_body = { "{" ~ interface_member* ~ "}" }
+enum_body = { "{" ~ enum_constants? ~ (";" ~ class_member*)? ~ "}" }
+annotation_body = { "{" ~ annotation_member* ~ "}" }
+record_components = { "(" ~ (record_component ~ ("," ~ record_component)*)? ~ ")" }
+record_component = { annotation* ~ type_name ~ identifier }
+enum_constants = { enum_constant ~ ("," ~ enum_constant)* ~ ","? }
+enum_constant = { annotation* ~ identifier ~ enum_arguments? ~ class_body? }
+enum_arguments = { "(" ~ (!")" ~ ANY)* ~ ")" }
+annotation_member = { annotation* ~ type_name ~ identifier ~ "(" ~ ")" ~ ("default" ~ (!";" ~ ANY)*)? ~ ";" }
+
+class_member = { annotation* ~ modifiers ~ (type_decl | compact_constructor_decl | constructor_decl | method_decl | field_decl | ";") }
+compact_constructor_decl = { identifier ~ block }
+interface_member = { annotation* ~ modifiers ~ (type_decl | method_decl | field_decl | ";") }
+constructor_decl = { type_parameters? ~ identifier ~ formal_parameters ~ ("throws" ~ type_list)? ~ block }
+method_decl = { type_parameters? ~ type_name ~ identifier ~ formal_parameters ~ (("throws" ~ type_list)? ~ (block | ";")) }
 field_decl = { type_name ~ variable_declarator ~ ("," ~ variable_declarator)* ~ ";" }
-variable_declarator = { identifier ~ ("=" ~ field_initializer)? }
+variable_declarator = { identifier ~ (("[" ~ "]")* ~ ("=" ~ field_initializer)?) }
 field_initializer = { (!("," | ";") ~ ANY)+ }
 
 formal_parameters = { "(" ~ (formal_parameter ~ ("," ~ formal_parameter)*)? ~ ")" }
-formal_parameter = { type_name ~ identifier }
+formal_parameter = { annotation* ~ type_name ~ identifier }
 
-type_name = { (primitive_type | qualified_name) ~ type_arguments? ~ array_suffix* }
-type_arguments = { "<" ~ type_name ~ ("," ~ type_name)* ~ ">" }
-array_suffix = { "[" ~ "]" }
+type_name = { annotation* ~ (primitive_type | qualified_name) ~ type_arguments? ~ array_suffix* }
+type_arguments = { "<" ~ type_argument ~ ("," ~ type_argument)* ~ ">" }
+type_argument = { annotation* ~ ("?" ~ (("extends" | "super") ~ type_name)?) | type_name }
+array_suffix = { annotation* ~ "[" ~ "]" }
 primitive_type = { "boolean" | "byte" | "short" | "int" | "long" | "char" | "float" | "double" | "void" }
 qualified_name = { identifier ~ ("." ~ identifier)* }
 identifier = @{ (ASCII_ALPHA | "_" | "$") ~ (ASCII_ALPHANUMERIC | "_" | "$")* }
 
+annotation = { "@" ~ !"interface" ~ qualified_name ~ ("(" ~ annotation_arguments? ~ ")")? }
+annotation_arguments = { annotation_argument ~ ("," ~ annotation_argument)* }
+annotation_argument = { (identifier ~ "=")? ~ annotation_value }
+annotation_value = { annotation | annotation_array | annotation_expression }
+annotation_array = { "{" ~ (annotation_value ~ ("," ~ annotation_value)* ~ ","?)? ~ "}" }
+annotation_expression = { (string_literal | char_literal | parenthesized_expression | (!("," | ")" | "}") ~ ANY))+ }
+parenthesized_expression = { "(" ~ (string_literal | char_literal | parenthesized_expression | (!")" ~ ANY))* ~ ")" }
+
 block = { "{" ~ block_item* ~ "}" }
 block_item = _{ block | string_literal | char_literal | line_comment | block_comment | (!("{" | "}") ~ ANY) }
-string_literal = _{ "\"" ~ ("\\" ~ ANY | !("\"" | "\r" | "\n") ~ ANY)* ~ "\"" }
-char_literal = _{ "'" ~ ("\\" ~ ANY | !("'" | "\r" | "\n") ~ ANY)* ~ "'" }
+string_literal = _{ "\"" ~ ("\\" ~ ANY | !("\"" | "\r" | "
+") ~ ANY)* ~ "\"" }
+char_literal = _{ "'" ~ ("\\" ~ ANY | !("'" | "\r" | "
+") ~ ANY)* ~ "'" }
 
 modifiers = { modifier* }
-modifier = { "public" | "protected" | "private" | "static" | "final" | "abstract" | "synchronized" | "native" | "transient" | "volatile" | "strictfp" }
+modifier = { "public" | "protected" | "private" | "static" | "final" | "abstract" | "synchronized" | "native" | "transient" | "volatile" | "strictfp" | "sealed" | "non-sealed" | "default" }

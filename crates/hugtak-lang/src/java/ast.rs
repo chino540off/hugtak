@@ -1,6 +1,12 @@
 use std::sync::Arc;
 
 use super::options::JavaParserOptions;
+pub use super::type_ast::{
+    Annotation, AnnotationArgument, AnnotationDeclaration, AnnotationMember, AnnotationValue,
+    EnumConstant, EnumDeclaration, InterfaceDeclaration, InterfaceMember, JavaType,
+    RecordComponent, RecordDeclaration, TypeArgument, TypeDeclaration, TypeHeader, TypeKind,
+    TypeParameter,
+};
 
 /// A half-open byte range into the original source file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -15,7 +21,6 @@ impl SourceSpan {
     }
 }
 
-/// Keeps the exact input available to AST consumers.
 #[derive(Debug, Clone)]
 pub struct SourceFile {
     pub text: Arc<str>,
@@ -30,16 +35,17 @@ impl SourceFile {
 #[derive(Debug, Clone)]
 pub struct CompilationUnit {
     pub source: SourceFile,
-    /// The parser configuration used to produce this compilation unit.
     pub options: JavaParserOptions,
     pub package: Option<PackageDeclaration>,
     pub imports: Vec<ImportDeclaration>,
+    pub module: Option<ModuleDeclaration>,
     pub types: Vec<TypeDeclaration>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PackageDeclaration {
     pub name: String,
+    pub annotations: Vec<Annotation>,
     pub span: SourceSpan,
 }
 
@@ -52,8 +58,41 @@ pub struct ImportDeclaration {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum TypeDeclaration {
-    Class(ClassDeclaration),
+pub struct ModuleDeclaration {
+    pub name: String,
+    pub is_open: bool,
+    pub annotations: Vec<Annotation>,
+    pub directives: Vec<ModuleDirective>,
+    pub span: SourceSpan,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ModuleDirective {
+    Requires {
+        module: String,
+        is_static: bool,
+        is_transitive: bool,
+        span: SourceSpan,
+    },
+    Exports {
+        package: String,
+        targets: Vec<String>,
+        span: SourceSpan,
+    },
+    Opens {
+        package: String,
+        targets: Vec<String>,
+        span: SourceSpan,
+    },
+    Uses {
+        service: String,
+        span: SourceSpan,
+    },
+    Provides {
+        service: String,
+        implementations: Vec<String>,
+        span: SourceSpan,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -61,6 +100,11 @@ pub struct ClassDeclaration {
     pub name: String,
     pub visibility: Visibility,
     pub modifiers: Vec<Modifier>,
+    pub type_parameters: Vec<TypeParameter>,
+    pub extends: Vec<JavaType>,
+    pub implements: Vec<JavaType>,
+    pub permits: Vec<JavaType>,
+    pub annotations: Vec<Annotation>,
     pub members: Vec<ClassMember>,
     pub span: SourceSpan,
 }
@@ -70,12 +114,15 @@ pub enum ClassMember {
     Field(FieldDeclaration),
     Method(MethodDeclaration),
     Constructor(ConstructorDeclaration),
+    NestedType(Box<TypeDeclaration>),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FieldDeclaration {
     pub name: String,
     pub type_name: String,
+    pub ty: JavaType,
+    pub annotations: Vec<Annotation>,
     pub visibility: Visibility,
     pub modifiers: Vec<Modifier>,
     pub span: SourceSpan,
@@ -84,8 +131,12 @@ pub struct FieldDeclaration {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MethodDeclaration {
     pub name: String,
+    pub annotations: Vec<Annotation>,
+    pub type_parameters: Vec<TypeParameter>,
     pub return_type: String,
+    pub return_ty: JavaType,
     pub parameters: Vec<Parameter>,
+    pub throws: Vec<JavaType>,
     pub visibility: Visibility,
     pub modifiers: Vec<Modifier>,
     pub body: Option<SourceSpan>,
@@ -95,7 +146,10 @@ pub struct MethodDeclaration {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ConstructorDeclaration {
     pub name: String,
+    pub annotations: Vec<Annotation>,
+    pub type_parameters: Vec<TypeParameter>,
     pub parameters: Vec<Parameter>,
+    pub throws: Vec<JavaType>,
     pub visibility: Visibility,
     pub modifiers: Vec<Modifier>,
     pub body: Option<SourceSpan>,
@@ -105,7 +159,9 @@ pub struct ConstructorDeclaration {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Parameter {
     pub name: String,
+    pub annotations: Vec<Annotation>,
     pub type_name: String,
+    pub ty: JavaType,
     pub span: SourceSpan,
 }
 
@@ -127,4 +183,7 @@ pub enum Modifier {
     Transient,
     Volatile,
     Strictfp,
+    Sealed,
+    NonSealed,
+    Default,
 }
