@@ -34,6 +34,7 @@ hugtak/
 ├── crates/
 │   ├── hugtak-core/       # graph traits, references, context, placeholders
 │   │   └── macros/        # internal proc-macro companion for the core API
+│   └── hugtak-lang/       # language front-ends, ASTs, and AST inspection CLI
 └── examples/
     └── model.rs
 ```
@@ -129,13 +130,7 @@ cargo run --example model
 
 For every relation `R`, if `R.other` points to target `T`, then `R` should occur
 exactly once in `T.clients`. Updating `other` must remove the old reverse link, update the forward link,
-and add the new reverse link as one controlled graph operation. The provided
-`set_*_other` functions enforce this invariant.
-
-## Status
-
-Early architecture draft (`0.1.0`). APIs are expected to evolve.
-
+and add the new reverse link as one controlled graph operation. The provided `set_*_other` functions enforce this invariant.
 
 ## Language front-ends
 
@@ -144,31 +139,43 @@ on `hugtak-core`; the core crate remains language-independent. Language support
 is selected with Cargo features. The default feature set is `all`, which enables
 all language features currently available.
 
-The first parser milestone is a deliberately limited Java subset:
+The Java front-end currently provides a standalone parser and structured AST for
+the syntax represented by its grammar. Some source-backed regions, such as method
+bodies and expression-valued annotation arguments, remain opaque rather than
+being parsed into expression/statement nodes.
 
-- package declarations and ordinary/static imports;
-- class declarations and public/protected/private/package-private visibility;
-- fields, constructors, methods, parameters and common modifiers;
-- balanced method/constructor bodies retained as source spans rather than parsed
-  into expressions.
+## AST inspection CLI
 
-The original source is retained in the compilation unit, and AST declarations
-carry byte spans into that source. This initial grammar is not a complete Java
-grammar and does not yet support interfaces, enums, records, annotations,
-inheritance, Java generics on declarations, or expression-level parsing.
+The `hugtak` binary is part of `hugtak-lang` and prints a deterministic structural
+view of parsed ASTs. Java is currently the only available language. Language
+selection is shared through the public `hugtak_lang::utils` API, which detects
+supported file extensions and dispatches source text to the selected parser.
 
-Examples:
-
-```toml
-# All currently available language parsers (default)
-hugtak-lang = { path = "crates/hugtak-lang" }
-
-# Java only
-hugtak-lang = { path = "crates/hugtak-lang", default-features = false, features = ["java"] }
-```
-
-Run the Java parser tests with:
+Read one or more Java source files (language inferred from `.java`):
 
 ```sh
-cargo test -p hugtak-lang --features java
+cargo run -p hugtak-lang --bin hugtak -- ast path/to/One.java path/to/Two.java
 ```
+
+Read source from standard input (the language must be specified):
+
+```sh
+cat Example.java | cargo run -p hugtak-lang --bin hugtak -- ast --lang java
+cargo run -p hugtak-lang --bin hugtak -- ast --lang java -
+```
+
+An explicit language can also be supplied for files whose extension is not
+recognized. Optional diagnostic details can be enabled independently:
+
+```sh
+cargo run -p hugtak-lang --bin hugtak -- ast --spans --source-fragments Example.java
+```
+
+The command-line interface uses `clap`. Parser diagnostics are written to
+standard error with the input name and one-based line and column. Multiple
+files are processed in argument order; failures are reported while later files
+are still inspected, and the command exits non-zero if any input fails.
+
+## Status
+
+Early architecture draft (`0.1.0`). APIs are expected to evolve.
