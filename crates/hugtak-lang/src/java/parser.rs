@@ -295,10 +295,10 @@ fn parse_type_declaration(pair: Pair<Rule>) -> TypeDeclaration {
                             .map(parse_record_component)
                             .collect()
                     }
-                    Rule::class_body => {
+                    Rule::record_body => {
                         members = child
                             .into_inner()
-                            .filter(|p| p.as_rule() == Rule::class_member)
+                            .filter(|p| p.as_rule() == Rule::record_member)
                             .flat_map(|p| parse_member(p).unwrap_or_default())
                             .collect();
                     }
@@ -430,6 +430,7 @@ fn parse_interface_member(pair: Pair<Rule>) -> Vec<InterfaceMember> {
             let mut name = String::new();
             let mut type_parameters = Vec::new();
             let mut parameters = Vec::new();
+            let mut receiver = None;
             let mut throws = Vec::new();
             let mut body = None;
             for child in declaration.into_inner() {
@@ -440,7 +441,9 @@ fn parse_interface_member(pair: Pair<Rule>) -> Vec<InterfaceMember> {
                         return_ty = Some(parse_java_type(child));
                     }
                     Rule::identifier => name = child.as_str().to_owned(),
-                    Rule::formal_parameters => parameters = parse_parameters(child),
+                    Rule::formal_parameters => {
+                        (receiver, parameters) = parse_formal_parameters(child);
+                    }
                     Rule::type_list => {
                         throws = child
                             .into_inner()
@@ -459,6 +462,7 @@ fn parse_interface_member(pair: Pair<Rule>) -> Vec<InterfaceMember> {
                 return_type,
                 return_ty: return_ty.expect("interface method has a return type"),
                 parameters,
+                receiver,
                 throws,
                 visibility,
                 modifiers,
@@ -553,6 +557,8 @@ fn parse_member(pair: Pair<Rule>) -> Option<Vec<ClassMember>> {
             | Rule::method_decl
             | Rule::constructor_decl
             | Rule::compact_constructor_decl
+            | Rule::static_initializer
+            | Rule::instance_initializer
             | Rule::class_decl
             | Rule::interface_decl
             | Rule::enum_decl
@@ -564,6 +570,30 @@ fn parse_member(pair: Pair<Rule>) -> Option<Vec<ClassMember>> {
 
     let declaration = declaration?;
     match declaration.as_rule() {
+        Rule::static_initializer => {
+            let body = declaration
+                .into_inner()
+                .find(|child| child.as_rule() == Rule::block)
+                .expect("static initializer has a block");
+            Some(vec![ClassMember::StaticInitializer(
+                StaticInitializerBlock {
+                    body: span(&body),
+                    span: source_span,
+                },
+            )])
+        }
+        Rule::instance_initializer => {
+            let body = declaration
+                .into_inner()
+                .find(|child| child.as_rule() == Rule::block)
+                .expect("instance initializer has a block");
+            Some(vec![ClassMember::InstanceInitializer(
+                InstanceInitializerBlock {
+                    body: span(&body),
+                    span: source_span,
+                },
+            )])
+        }
         Rule::class_decl
         | Rule::interface_decl
         | Rule::enum_decl
@@ -609,6 +639,7 @@ fn parse_member(pair: Pair<Rule>) -> Option<Vec<ClassMember>> {
             let mut method_name = String::new();
             let mut type_parameters = Vec::new();
             let mut parameters = Vec::new();
+            let mut receiver = None;
             let mut throws = Vec::new();
             let mut body = None;
             for child in declaration.into_inner() {
@@ -619,7 +650,9 @@ fn parse_member(pair: Pair<Rule>) -> Option<Vec<ClassMember>> {
                         return_ty = Some(parse_java_type(child));
                     }
                     Rule::identifier => method_name = child.as_str().to_owned(),
-                    Rule::formal_parameters => parameters = parse_parameters(child),
+                    Rule::formal_parameters => {
+                        (receiver, parameters) = parse_formal_parameters(child);
+                    }
                     Rule::type_list => {
                         throws = child
                             .into_inner()
@@ -638,6 +671,7 @@ fn parse_member(pair: Pair<Rule>) -> Option<Vec<ClassMember>> {
                 return_type,
                 return_ty: return_ty.expect("method has a return type"),
                 parameters,
+                receiver,
                 throws,
                 visibility,
                 modifiers,
@@ -660,6 +694,7 @@ fn parse_member(pair: Pair<Rule>) -> Option<Vec<ClassMember>> {
                 annotations: annotations.clone(),
                 type_parameters: Vec::new(),
                 parameters: Vec::new(),
+                receiver: None,
                 throws: Vec::new(),
                 visibility,
                 modifiers,
@@ -671,13 +706,16 @@ fn parse_member(pair: Pair<Rule>) -> Option<Vec<ClassMember>> {
             let mut constructor_name = String::new();
             let mut type_parameters = Vec::new();
             let mut parameters = Vec::new();
+            let mut receiver = None;
             let mut throws = Vec::new();
             let mut body = None;
             for child in declaration.into_inner() {
                 match child.as_rule() {
                     Rule::type_parameters => type_parameters = parse_type_parameters(child),
                     Rule::identifier => constructor_name = child.as_str().to_owned(),
-                    Rule::formal_parameters => parameters = parse_parameters(child),
+                    Rule::formal_parameters => {
+                        (receiver, parameters) = parse_formal_parameters(child);
+                    }
                     Rule::type_list => {
                         throws = child
                             .into_inner()
@@ -694,6 +732,7 @@ fn parse_member(pair: Pair<Rule>) -> Option<Vec<ClassMember>> {
                 annotations: annotations.clone(),
                 type_parameters,
                 parameters,
+                receiver,
                 throws,
                 visibility,
                 modifiers,
@@ -1074,18 +1113,73 @@ fn parse_annotation_member(pair: Pair<Rule>) -> AnnotationMember {
     }
 }
 
+fn parse_formal_parameters(pair: Pair<Rule>) -> (Option<ReceiverParameter>, Vec<Parameter>) {
+    let mut receiver = None;
+    let mut parameters = Vec::new();
+    for child in pair.into_inner() {
+        match child.as_rule() {
+            Rule::receiver_parameter => receiver = Some(parse_receiver_parameter(child)),
+            Rule::parameter_list => parameters = parse_parameters(child),
+            _ => {}
+        }
+    }
+    (receiver, parameters)
+}
+
+fn parse_receiver_parameter(pair: Pair<Rule>) -> ReceiverParameter {
+    let source_span = span(&pair);
+    let mut ty = None;
+    let mut qualifier = None;
+    let mut annotations = Vec::new();
+    for child in pair.into_inner() {
+        match child.as_rule() {
+            Rule::annotation => annotations.push(parse_annotation(child)),
+            Rule::type_name => ty = Some(parse_java_type(child)),
+            Rule::identifier => qualifier = Some(child.as_str().to_owned()),
+            _ => {}
+        }
+    }
+    ReceiverParameter {
+        ty: ty.expect("receiver parameter has a type"),
+        qualifier,
+        annotations,
+        span: source_span,
+    }
+}
+
 fn parse_parameters(pair: Pair<Rule>) -> Vec<Parameter> {
     pair.into_inner()
-        .filter(|p| p.as_rule() == Rule::formal_parameter)
+        .filter(|p| {
+            matches!(
+                p.as_rule(),
+                Rule::formal_parameter | Rule::varargs_parameter
+            )
+        })
         .map(|param| {
             let parameter_span = span(&param);
+            let is_varargs = param.as_rule() == Rule::varargs_parameter;
             let mut type_name = String::new();
             let mut ty = None;
             let mut name = String::new();
             let mut annotations = Vec::new();
+            let mut modifiers = Vec::new();
+            let mut ellipsis_annotations = Vec::new();
             for child in param.into_inner() {
                 match child.as_rule() {
-                    Rule::annotation => annotations.push(parse_annotation(child)),
+                    Rule::variable_modifiers => {
+                        for modifier in child.into_inner() {
+                            match modifier.as_rule() {
+                                Rule::annotation => annotations.push(parse_annotation(modifier)),
+                                Rule::parameter_modifier if modifier.as_str() == "final" => {
+                                    modifiers.push(Modifier::Final);
+                                }
+                                _ => {}
+                            }
+                        }
+                    }
+                    Rule::ellipsis_annotations => {
+                        ellipsis_annotations = child.into_inner().map(parse_annotation).collect();
+                    }
                     Rule::type_name => {
                         type_name = child.as_str().trim().to_owned();
                         ty = Some(parse_java_type(child));
@@ -1099,6 +1193,9 @@ fn parse_parameters(pair: Pair<Rule>) -> Vec<Parameter> {
                 type_name,
                 ty: ty.expect("formal parameter has a type"),
                 annotations,
+                is_varargs,
+                modifiers,
+                ellipsis_annotations,
                 span: parameter_span,
             }
         })

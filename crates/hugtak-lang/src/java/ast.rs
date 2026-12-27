@@ -114,7 +114,23 @@ pub enum ClassMember {
     Field(FieldDeclaration),
     Method(MethodDeclaration),
     Constructor(ConstructorDeclaration),
+    StaticInitializer(StaticInitializerBlock),
+    InstanceInitializer(InstanceInitializerBlock),
     NestedType(Box<TypeDeclaration>),
+}
+
+/// A static initializer block. Its body remains an opaque source span.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StaticInitializerBlock {
+    pub body: SourceSpan,
+    pub span: SourceSpan,
+}
+
+/// An instance initializer block. Its body remains an opaque source span.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InstanceInitializerBlock {
+    pub body: SourceSpan,
+    pub span: SourceSpan,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -136,6 +152,7 @@ pub struct MethodDeclaration {
     pub return_type: String,
     pub return_ty: JavaType,
     pub parameters: Vec<Parameter>,
+    pub receiver: Option<ReceiverParameter>,
     pub throws: Vec<JavaType>,
     pub visibility: Visibility,
     pub modifiers: Vec<Modifier>,
@@ -149,10 +166,19 @@ pub struct ConstructorDeclaration {
     pub annotations: Vec<Annotation>,
     pub type_parameters: Vec<TypeParameter>,
     pub parameters: Vec<Parameter>,
+    pub receiver: Option<ReceiverParameter>,
     pub throws: Vec<JavaType>,
     pub visibility: Visibility,
     pub modifiers: Vec<Modifier>,
     pub body: Option<SourceSpan>,
+    pub span: SourceSpan,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReceiverParameter {
+    pub ty: JavaType,
+    pub qualifier: Option<String>,
+    pub annotations: Vec<Annotation>,
     pub span: SourceSpan,
 }
 
@@ -162,6 +188,9 @@ pub struct Parameter {
     pub annotations: Vec<Annotation>,
     pub type_name: String,
     pub ty: JavaType,
+    pub is_varargs: bool,
+    pub modifiers: Vec<Modifier>,
+    pub ellipsis_annotations: Vec<Annotation>,
     pub span: SourceSpan,
 }
 

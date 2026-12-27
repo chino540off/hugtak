@@ -2,7 +2,7 @@
 
 use hugtak_lang::java::{
     parse, parse_with_options, ClassMember, JavaParserOptions, JavaSourceLevel, Modifier,
-    TypeDeclaration, Visibility,
+    TypeArgument, TypeDeclaration, Visibility,
 };
 
 const PERSON: &str = include_str!("corpus/java/person.java");
@@ -194,6 +194,293 @@ fn expands_multi_declarator_fields_into_separate_members() {
             "private static final int first = 1, second = 2;"
         );
     }
+}
+
+#[test]
+fn parses_static_initializer_blocks_and_preserves_member_order() {
+    let source = "class Example { int before; static { int first = 1; { int nested = 2; } } void method() {} static { int second = 3; } int after; }";
+    let unit = parse(source).unwrap();
+    let TypeDeclaration::Class(class) = &unit.types[0] else {
+        panic!("expected class declaration");
+    };
+
+    assert_eq!(class.members.len(), 5);
+    assert!(matches!(&class.members[0], ClassMember::Field(field) if field.name == "before"));
+    let ClassMember::StaticInitializer(first) = &class.members[1] else {
+        panic!("expected first static initializer");
+    };
+    assert_eq!(
+        first.body.as_str(&unit.source.text),
+        "{ int first = 1; { int nested = 2; } }"
+    );
+    assert_eq!(
+        first.span.as_str(&unit.source.text),
+        "static { int first = 1; { int nested = 2; } }"
+    );
+    assert!(matches!(&class.members[2], ClassMember::Method(method) if method.name == "method"));
+    assert!(matches!(
+        &class.members[3],
+        ClassMember::StaticInitializer(_)
+    ));
+    assert!(matches!(&class.members[4], ClassMember::Field(field) if field.name == "after"));
+}
+
+#[test]
+fn parses_static_initializers_in_enum_and_record_bodies() {
+    let unit = parse(
+        "enum State { READY; static { int value = 1; } } record Point(int x) { static { int value = 2; } }",
+    )
+    .unwrap();
+
+    let TypeDeclaration::Enum(enumeration) = &unit.types[0] else {
+        panic!("expected enum declaration");
+    };
+    assert!(matches!(
+        enumeration.members.as_slice(),
+        [ClassMember::StaticInitializer(_)]
+    ));
+
+    let TypeDeclaration::Record(record) = &unit.types[1] else {
+        panic!("expected record declaration");
+    };
+    assert!(matches!(
+        record.members.as_slice(),
+        [ClassMember::StaticInitializer(_)]
+    ));
+}
+
+#[test]
+fn parses_instance_initializer_blocks_and_preserves_member_order() {
+    let source = "class Example { int before; { int first = 1; { int nested = 2; } } static { int second = 3; } void method() {} }";
+    let unit = parse(source).unwrap();
+    let TypeDeclaration::Class(class) = &unit.types[0] else {
+        panic!("expected class declaration");
+    };
+
+    assert_eq!(class.members.len(), 4);
+    assert!(matches!(&class.members[0], ClassMember::Field(field) if field.name == "before"));
+    let ClassMember::InstanceInitializer(instance) = &class.members[1] else {
+        panic!("expected instance initializer");
+    };
+    assert_eq!(
+        instance.body.as_str(&unit.source.text),
+        "{ int first = 1; { int nested = 2; } }"
+    );
+    assert_eq!(
+        instance.span.as_str(&unit.source.text),
+        "{ int first = 1; { int nested = 2; } }"
+    );
+    assert!(matches!(
+        &class.members[2],
+        ClassMember::StaticInitializer(_)
+    ));
+    assert!(matches!(&class.members[3], ClassMember::Method(method) if method.name == "method"));
+}
+
+#[test]
+fn parses_instance_initializers_in_enum_bodies_but_rejects_them_in_records() {
+    let unit = parse("enum State { READY; { initialize(); } }").unwrap();
+
+    let TypeDeclaration::Enum(enumeration) = &unit.types[0] else {
+        panic!("expected enum declaration");
+    };
+    assert!(matches!(
+        enumeration.members.as_slice(),
+        [ClassMember::InstanceInitializer(_)]
+    ));
+
+    assert!(parse("record Point(int x) { { initialize(); } }").is_err());
+}
+
+#[test]
+fn rejects_incomplete_initializers_and_interface_initializer_blocks() {
+    assert!(parse("class Example { static {").is_err());
+    assert!(parse("class Example { {").is_err());
+    assert!(parse("interface Example { static { } }").is_err());
+    assert!(parse("interface Example { { } }").is_err());
+}
+
+#[test]
+fn distinguishes_varargs_parameters_from_array_parameters() {
+    let source = "class Example { void arrays(String[] values) {} void varargs(String... values) {} void mixed(int count, String... values) {} }";
+    let unit = parse(source).unwrap();
+    let TypeDeclaration::Class(class) = &unit.types[0] else {
+        panic!("expected class declaration");
+    };
+
+    let methods: Vec<_> = class
+        .members
+        .iter()
+        .filter_map(|member| match member {
+            ClassMember::Method(method) => Some(method),
+            _ => None,
+        })
+        .collect();
+
+    assert!(!methods[0].parameters[0].is_varargs);
+    assert_eq!(methods[0].parameters[0].ty.array_dimensions, 1);
+    assert!(methods[1].parameters[0].is_varargs);
+    assert_eq!(methods[1].parameters[0].type_name, "String");
+    assert_eq!(
+        methods[1].parameters[0].span.as_str(&unit.source.text),
+        "String... values"
+    );
+    assert!(methods[2].parameters[1].is_varargs);
+    assert!(!methods[2].parameters[0].is_varargs);
+}
+
+#[test]
+fn requires_varargs_parameter_to_be_last() {
+    assert!(parse("class Example { void invalid(String... values, int count) {} }").is_err());
+    assert!(parse("class Example { void invalid(String... first, String... second) {} }").is_err());
+}
+
+#[test]
+fn parses_unqualified_and_qualified_receiver_parameters() {
+    let source = r#"
+        class Outer {
+            class Inner {
+                void own(@Receiver Inner this, String value) {}
+                Inner(Outer Outer.this, String... values) {}
+            }
+        }
+    "#;
+    let unit = parse(source).unwrap();
+    let TypeDeclaration::Class(outer) = &unit.types[0] else {
+        panic!("expected outer class");
+    };
+    let ClassMember::NestedType(inner) = &outer.members[0] else {
+        panic!("expected nested class");
+    };
+    let TypeDeclaration::Class(inner) = inner.as_ref() else {
+        panic!("expected inner class");
+    };
+
+    let ClassMember::Method(method) = &inner.members[0] else {
+        panic!("expected method");
+    };
+    let receiver = method.receiver.as_ref().expect("method receiver");
+    assert_eq!(receiver.ty.name, "Inner");
+    assert_eq!(receiver.qualifier, None);
+    assert_eq!(receiver.annotations[0].name, "Receiver");
+    assert_eq!(
+        receiver.span.as_str(&unit.source.text),
+        "@Receiver Inner this"
+    );
+    assert_eq!(method.parameters[0].name, "value");
+
+    let ClassMember::Constructor(constructor) = &inner.members[1] else {
+        panic!("expected constructor");
+    };
+    let receiver = constructor.receiver.as_ref().expect("constructor receiver");
+    assert_eq!(receiver.ty.name, "Outer");
+    assert_eq!(receiver.qualifier.as_deref(), Some("Outer"));
+    assert_eq!(receiver.span.as_str(&unit.source.text), "Outer Outer.this");
+    assert!(constructor.parameters[0].is_varargs);
+}
+
+#[test]
+fn rejects_receiver_parameters_after_regular_parameters_or_more_than_once() {
+    assert!(parse("class Example { void invalid(String value, Example this) {} }").is_err());
+    assert!(parse("class Example { void invalid(Example this, Example other.this) {} }").is_err());
+}
+
+#[test]
+fn preserves_parameter_modifiers_and_varargs_ellipsis_annotations() {
+    let source = "class Example { void method(final int count, @Param final String @Ellipsis ... values) {} }";
+    let unit = parse(source).unwrap();
+    let TypeDeclaration::Class(class) = &unit.types[0] else {
+        panic!("expected class declaration");
+    };
+    let ClassMember::Method(method) = &class.members[0] else {
+        panic!("expected method");
+    };
+
+    let fixed = &method.parameters[0];
+    assert!(fixed.modifiers.contains(&Modifier::Final));
+    assert!(!fixed.is_varargs);
+
+    let varargs = &method.parameters[1];
+    assert!(varargs.is_varargs);
+    assert!(varargs.modifiers.contains(&Modifier::Final));
+    assert_eq!(varargs.annotations[0].name, "Param");
+    assert_eq!(varargs.ellipsis_annotations[0].name, "Ellipsis");
+    assert_eq!(
+        varargs.span.as_str(&unit.source.text),
+        "@Param final String @Ellipsis ... values"
+    );
+}
+
+#[test]
+fn preserves_source_order_across_all_class_member_forms() {
+    let source =
+        "class Example { int field; static {} { } Example() {} void method() {} class Nested {} }";
+    let unit = parse(source).unwrap();
+    let TypeDeclaration::Class(class) = &unit.types[0] else {
+        panic!("expected class declaration");
+    };
+
+    assert_eq!(class.members.len(), 6);
+    assert!(matches!(&class.members[0], ClassMember::Field(field) if field.name == "field"));
+    assert!(matches!(
+        &class.members[1],
+        ClassMember::StaticInitializer(_)
+    ));
+    assert!(matches!(
+        &class.members[2],
+        ClassMember::InstanceInitializer(_)
+    ));
+    assert!(
+        matches!(&class.members[3], ClassMember::Constructor(constructor) if constructor.name == "Example")
+    );
+    assert!(matches!(&class.members[4], ClassMember::Method(method) if method.name == "method"));
+    assert!(matches!(&class.members[5], ClassMember::NestedType(_)));
+}
+
+#[test]
+fn retains_complete_method_and_constructor_parameter_types() {
+    let source = r#"
+        class Example<T> {
+            Example(Example<T> this, java.util.List<? extends T> items, String[] names) {}
+            void method(Example<T> this, java.util.Map<String, ? super T>[]... values) {}
+        }
+    "#;
+    let unit = parse(source).unwrap();
+    let TypeDeclaration::Class(class) = &unit.types[0] else {
+        panic!("expected class declaration");
+    };
+
+    let ClassMember::Constructor(constructor) = &class.members[0] else {
+        panic!("expected constructor");
+    };
+    assert_eq!(constructor.receiver.as_ref().unwrap().ty.arguments.len(), 1);
+    let list = &constructor.parameters[0];
+    assert_eq!(list.ty.name, "java.util.List");
+    assert_eq!(list.ty.arguments.len(), 1);
+    assert_eq!(list.type_name, "java.util.List<? extends T>");
+    let TypeArgument::Wildcard { upper_bound, .. } = &list.ty.arguments[0] else {
+        panic!("expected an extends wildcard");
+    };
+    assert_eq!(upper_bound.as_ref().unwrap().name, "T");
+
+    let array = &constructor.parameters[1];
+    assert_eq!(array.ty.name, "String");
+    assert_eq!(array.ty.array_dimensions, 1);
+    assert!(!array.is_varargs);
+
+    let ClassMember::Method(method) = &class.members[1] else {
+        panic!("expected method");
+    };
+    assert_eq!(method.receiver.as_ref().unwrap().ty.arguments.len(), 1);
+    let varargs = &method.parameters[0];
+    assert!(varargs.is_varargs);
+    assert_eq!(varargs.ty.name, "java.util.Map");
+    assert_eq!(varargs.ty.array_dimensions, 1);
+    assert_eq!(varargs.ty.arguments.len(), 2);
+    let TypeArgument::Wildcard { lower_bound, .. } = &varargs.ty.arguments[1] else {
+        panic!("expected a super wildcard");
+    };
+    assert_eq!(lower_bound.as_ref().unwrap().name, "T");
 }
 
 #[test]

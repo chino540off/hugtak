@@ -4,7 +4,8 @@ use std::ops::ControlFlow;
 
 use hugtak_lang::java::{
     parse, walk_compilation_unit, Annotation, AnnotationExpression, ClassDeclaration,
-    CompilationUnit, FieldDeclaration, JavaVisitor, MethodDeclaration, TypeDeclaration,
+    CompilationUnit, FieldDeclaration, InstanceInitializerBlock, JavaVisitor, MethodDeclaration,
+    ReceiverParameter, StaticInitializerBlock, TypeDeclaration,
 };
 
 #[derive(Default)]
@@ -30,6 +31,27 @@ impl JavaVisitor for Recorder {
         hugtak_lang::java::walk_method(self, node)
     }
 
+    fn visit_static_initializer_block(
+        &mut self,
+        node: &StaticInitializerBlock,
+    ) -> ControlFlow<Self::Break> {
+        self.events.push("static-init".to_owned());
+        hugtak_lang::java::walk_static_initializer_block(self, node)
+    }
+
+    fn visit_instance_initializer_block(
+        &mut self,
+        node: &InstanceInitializerBlock,
+    ) -> ControlFlow<Self::Break> {
+        self.events.push("instance-init".to_owned());
+        hugtak_lang::java::walk_instance_initializer_block(self, node)
+    }
+
+    fn visit_receiver_parameter(&mut self, node: &ReceiverParameter) -> ControlFlow<Self::Break> {
+        self.events.push(format!("receiver:{}", node.ty.name));
+        hugtak_lang::java::walk_receiver_parameter(self, node)
+    }
+
     fn visit_annotation(&mut self, node: &Annotation) -> ControlFlow<Self::Break> {
         self.events.push(format!("annotation:{}", node.name));
         hugtak_lang::java::walk_annotation(self, node)
@@ -45,11 +67,43 @@ impl JavaVisitor for Recorder {
 }
 
 #[test]
+fn visits_receiver_parameters() {
+    let unit = parse("class Example { void method(Example this, String value) {} }").unwrap();
+    let mut recorder = Recorder::default();
+    assert_eq!(
+        walk_compilation_unit(&mut recorder, &unit),
+        ControlFlow::Continue(())
+    );
+
+    assert!(recorder
+        .events
+        .iter()
+        .any(|event| event == "receiver:Example"));
+}
+
+#[test]
+fn visits_varargs_ellipsis_annotations() {
+    let unit = parse("class Example { void method(String @Ellipsis ... values) {} }").unwrap();
+    let mut recorder = Recorder::default();
+    assert_eq!(
+        walk_compilation_unit(&mut recorder, &unit),
+        ControlFlow::Continue(())
+    );
+
+    assert!(recorder
+        .events
+        .iter()
+        .any(|event| event == "annotation:Ellipsis"));
+}
+
+#[test]
 fn visits_owned_children_in_source_order() {
     let unit = parse(
         r#"
         @UnitTag class Example {
             @FieldTag String name;
+            { int initialized = 1; }
+            static { int initializedAgain = 2; }
             @MethodTag String getName(@ParameterTag String prefix) { return prefix + name; }
             class Nested {}
         }
@@ -69,6 +123,8 @@ fn visits_owned_children_in_source_order() {
             "annotation:UnitTag",
             "field:name",
             "annotation:FieldTag",
+            "instance-init",
+            "static-init",
             "method:getName",
             "annotation:MethodTag",
             "annotation:ParameterTag",

@@ -61,6 +61,47 @@ fn prints_modules_annotations_records_enums_and_nested_types() {
 }
 
 #[test]
+fn prints_parameter_modifiers_and_varargs_annotations() {
+    let unit = parse("class Example { void method(@Param final String @Ellipsis ... values) {} }")
+        .unwrap();
+    let output = print_java_ast(&unit, JavaAstPrinterOptions::default());
+
+    assert!(output.contains("Parameter values final type=String..."));
+    assert!(output.contains("@Param"));
+    assert!(output.contains("@Ellipsis"));
+}
+
+#[test]
+fn prints_receiver_parameters() {
+    let unit = parse("class Example { void method(Example this, String value) {} }").unwrap();
+    let output = print_java_ast(&unit, JavaAstPrinterOptions::default());
+
+    assert!(output.contains("ReceiverParameter this type=Example"));
+}
+
+#[test]
+fn prints_static_initializer_blocks_with_optional_source_fragments() {
+    let source = "class Example { { initializeInstance(); } static { initializeStatic(); } }";
+    let unit = parse(source).unwrap();
+
+    let tree = print_java_ast(&unit, JavaAstPrinterOptions::default());
+    assert!(tree.contains("InstanceInitializerBlock"));
+    assert!(tree.contains("StaticInitializerBlock"));
+    assert!(!tree.contains("source="));
+
+    let detailed = print_java_ast(
+        &unit,
+        JavaAstPrinterOptions {
+            show_spans: true,
+            show_source_fragments: true,
+        },
+    );
+    assert!(detailed.contains("InstanceInitializerBlock source=\"{ initializeInstance(); }\""));
+    assert!(detailed.contains("StaticInitializerBlock source=\"{ initializeStatic(); }\""));
+    assert!(detailed.contains(" @"));
+}
+
+#[test]
 fn span_and_source_fragment_options_are_independent() {
     let source = "class C { void f() { return; } }";
     let unit = parse(source).unwrap();

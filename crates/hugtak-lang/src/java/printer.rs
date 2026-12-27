@@ -10,15 +10,16 @@ use super::visitor::JavaVisitor;
 use super::{
     walk_annotation, walk_annotation_argument, walk_annotation_expression, walk_annotation_member,
     walk_annotation_value, walk_class, walk_class_member, walk_constructor, walk_enum,
-    walk_enum_constant, walk_field, walk_interface, walk_interface_member, walk_java_type,
-    walk_method, walk_module, walk_package, walk_parameter, walk_record, walk_record_component,
+    walk_enum_constant, walk_field, walk_instance_initializer_block, walk_interface,
+    walk_interface_member, walk_java_type, walk_method, walk_module, walk_package, walk_parameter,
+    walk_receiver_parameter, walk_record, walk_record_component, walk_static_initializer_block,
     walk_type_argument, walk_type_declaration, walk_type_header, walk_type_parameter, Annotation,
     AnnotationArgument, AnnotationDeclaration, AnnotationMember, AnnotationValue, ClassDeclaration,
     ClassMember, CompilationUnit, ConstructorDeclaration, EnumConstant, EnumDeclaration,
-    FieldDeclaration, ImportDeclaration, InterfaceDeclaration, InterfaceMember, JavaType,
-    MethodDeclaration, ModuleDeclaration, ModuleDirective, PackageDeclaration, Parameter,
-    RecordComponent, RecordDeclaration, SourceSpan, TypeArgument, TypeDeclaration, TypeHeader,
-    TypeParameter,
+    FieldDeclaration, ImportDeclaration, InstanceInitializerBlock, InterfaceDeclaration,
+    InterfaceMember, JavaType, MethodDeclaration, Modifier, ModuleDeclaration, ModuleDirective,
+    PackageDeclaration, Parameter, ReceiverParameter, RecordComponent, RecordDeclaration,
+    SourceSpan, StaticInitializerBlock, TypeArgument, TypeDeclaration, TypeHeader, TypeParameter,
 };
 
 /// Options controlling optional details in structural AST output.
@@ -317,13 +318,59 @@ impl JavaVisitor for Printer<'_> {
         ControlFlow::Continue(())
     }
 
+    fn visit_static_initializer_block(&mut self, node: &StaticInitializerBlock) -> ControlFlow<()> {
+        self.line(
+            &format!("StaticInitializerBlock{}", self.fragment(Some(node.body))),
+            Some(node.span),
+        );
+        walk_static_initializer_block(self, node)
+    }
+
+    fn visit_instance_initializer_block(
+        &mut self,
+        node: &InstanceInitializerBlock,
+    ) -> ControlFlow<()> {
+        self.line(
+            &format!("InstanceInitializerBlock{}", self.fragment(Some(node.body))),
+            Some(node.span),
+        );
+        walk_instance_initializer_block(self, node)
+    }
+
+    fn visit_receiver_parameter(&mut self, node: &ReceiverParameter) -> ControlFlow<()> {
+        let receiver_name = node
+            .qualifier
+            .as_ref()
+            .map(|qualifier| format!("{qualifier}.this"))
+            .unwrap_or_else(|| "this".to_owned());
+        self.open(
+            &format!(
+                "ReceiverParameter {} type={}{}",
+                receiver_name,
+                node.ty.name,
+                self.annotations(&node.annotations)
+            ),
+            Some(node.span),
+        );
+        let _ = walk_receiver_parameter(self, node);
+        self.close();
+        ControlFlow::Continue(())
+    }
+
     fn visit_parameter(&mut self, node: &Parameter) -> ControlFlow<()> {
         self.open(
             &format!(
-                "Parameter {} type={}{}",
+                "Parameter {}{} type={}{}{}{}",
                 node.name,
+                if node.modifiers.contains(&Modifier::Final) {
+                    " final"
+                } else {
+                    ""
+                },
                 node.type_name,
-                self.annotations(&node.annotations)
+                if node.is_varargs { "..." } else { "" },
+                self.annotations(&node.annotations),
+                self.annotations(&node.ellipsis_annotations)
             ),
             Some(node.span),
         );
