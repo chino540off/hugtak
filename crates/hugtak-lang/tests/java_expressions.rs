@@ -324,3 +324,17 @@ fn parses_switch_expression_type_patterns_and_yield_blocks() {
         hugtak_lang::java::SwitchExpressionBody::Block(_)
     ));
 }
+
+#[test]
+fn parses_prefix_and_postfix_increment_expressions() {
+    for source in ["++value", "--value", "value++", "value--"] {
+        let expression = parse_expression(source).unwrap();
+        assert!(
+            matches!(
+                expression.kind,
+                ExpressionKind::Unary { .. } | ExpressionKind::Postfix { .. }
+            ),
+            "unexpected expression for {source:?}"
+        );
+    }
+}

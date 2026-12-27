@@ -1048,7 +1048,8 @@ pub fn walk_annotation_expression<V: JavaVisitor>(
             v.visit_annotation_expression(value)
         }
         AnnotationExpressionKind::Cast { expression, .. }
-        | AnnotationExpressionKind::InstanceOf { expression, .. } => {
+        | AnnotationExpressionKind::InstanceOf { expression, .. }
+        | AnnotationExpressionKind::Postfix { expression, .. } => {
             v.visit_annotation_expression(expression)
         }
         AnnotationExpressionKind::FieldAccess { receiver, .. } => {

@@ -819,6 +819,9 @@ impl JavaVisitor for Printer<'_> {
             AnnotationExpressionKind::Cast { type_name, .. } => {
                 format!("CastExpression type={type_name}")
             }
+            AnnotationExpressionKind::Postfix { operator, .. } => {
+                format!("PostfixExpression {operator}")
+            }
             AnnotationExpressionKind::InstanceOf {
                 type_name, pattern, ..
             } => {

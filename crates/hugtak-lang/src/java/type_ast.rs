@@ -147,6 +147,10 @@ pub enum AnnotationExpressionKind {
         operator: String,
         operand: Box<AnnotationExpression>,
     },
+    Postfix {
+        operator: String,
+        expression: Box<AnnotationExpression>,
+    },
     Binary {
         operator: String,
         left: Box<AnnotationExpression>,

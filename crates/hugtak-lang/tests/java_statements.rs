@@ -4,8 +4,8 @@ use std::ops::ControlFlow;
 
 use hugtak_lang::java::{
     parse, print_java_ast, walk_block_statement, walk_compilation_unit, walk_statement,
-    BlockStatement, ClassMember, JavaAstPrinterOptions, JavaVisitor, LocalVariableDeclaration,
-    Statement,
+    BlockStatement, ClassMember, ExpressionKind, JavaAstPrinterOptions, JavaVisitor,
+    LocalVariableDeclaration, Statement, TypeDeclaration,
 };
 
 #[test]
@@ -631,6 +631,7 @@ impl JavaVisitor for StatementRecorder {
             Statement::Try(_) => "try",
             Statement::Synchronized(_) => "synchronized",
             Statement::Switch(_) => "switch",
+            Statement::Yield(_) => "yield",
         });
         walk_statement(self, node)
     }
@@ -657,4 +658,62 @@ fn visitor_traverses_nested_statements_in_source_order() {
 
     assert_eq!(result, ControlFlow::Continue(()));
     assert_eq!(recorder.0, ["if", "while", "break", "for", "continue"]);
+}
+
+#[test]
+fn parses_typed_expressions_in_statement_contexts() {
+    let source = "class Example { int run(int value) { int copy = value + 1; if (copy > 1) return compute(copy); return copy; } }";
+    let unit = parse(source).unwrap();
+    let TypeDeclaration::Class(class) = &unit.types[0] else {
+        panic!("expected class");
+    };
+    let ClassMember::Method(method) = &class.members[0] else {
+        panic!("expected method");
+    };
+    let body = method.body_ast.as_ref().expect("method body AST");
+
+    let Statement::LocalVariableDeclaration(local) = &body.statements[0] else {
+        panic!("expected local declaration");
+    };
+    assert!(matches!(
+        local.declarators[0].initializer_ast.as_ref().map(|value| &value.kind),
+        Some(ExpressionKind::Binary { .. })
+    ));
+
+    let Statement::If(if_statement) = &body.statements[1] else {
+        panic!("expected if statement");
+    };
+    assert!(matches!(
+        if_statement.condition_ast.as_ref().map(|value| &value.kind),
+        Some(ExpressionKind::Binary { .. })
+    ));
+    let Statement::Return(return_statement) = if_statement.then_branch.as_ref() else {
+        panic!("expected return branch");
+    };
+    assert!(matches!(
+        return_statement.expression_ast.as_ref().map(|value| &value.kind),
+        Some(ExpressionKind::MethodInvocation { .. })
+    ));
+}
+
+#[test]
+fn parses_for_loop_condition_and_update_expressions() {
+    let unit = parse("class Example { void run() { for (int i = 0; i < 10; i++) {} } }").unwrap();
+    let TypeDeclaration::Class(class) = &unit.types[0] else {
+        panic!("expected class");
+    };
+    let ClassMember::Method(method) = &class.members[0] else {
+        panic!("expected method");
+    };
+    let Statement::For(for_statement) = &method.body_ast.as_ref().unwrap().statements[0] else {
+        panic!("expected for statement");
+    };
+    assert!(matches!(
+        for_statement.condition_ast.as_ref().map(|value| &value.kind),
+        Some(ExpressionKind::Binary { .. })
+    ));
+    assert!(matches!(
+        for_statement.update_asts.first().map(|value| &value.kind),
+        Some(ExpressionKind::Postfix { .. })
+    ));
 }

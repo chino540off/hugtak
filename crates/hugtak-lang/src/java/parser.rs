@@ -1818,6 +1818,13 @@ fn parse_expression_node(pair: Pair<Rule>) -> AnnotationExpression {
                             span: node_span,
                         }
                     }
+                    Rule::postfix_operator_suffix => AnnotationExpression {
+                        kind: AnnotationExpressionKind::Postfix {
+                            operator: suffix.as_str().to_owned(),
+                            expression: Box::new(expression),
+                        },
+                        span: node_span,
+                    },
                     _ => unreachable!("unsupported Java primary suffix"),
                 };
             }
@@ -1932,39 +1939,51 @@ fn parse_switch_expression_case(pair: Pair<Rule>) -> SwitchExpressionCase {
             Rule::switch_expression_label => {
                 let label_span = expression_span(&child);
                 let is_default = child.as_str().trim_start().starts_with("default");
-                let mut expression = None;
-                let mut pattern = None;
-                for item in child.into_inner() {
-                    match item.as_rule() {
-                        Rule::assignment_expression => {
-                            expression = Some(Box::new(parse_expression_node(item)));
-                        }
-                        Rule::switch_pattern => {
-                            let pattern_span = expression_span(&item);
-                            let mut type_name = String::new();
-                            let mut name = String::new();
-                            for part in item.into_inner() {
-                                match part.as_rule() {
-                                    Rule::type_name => type_name = part.as_str().trim().to_owned(),
-                                    Rule::identifier => name = part.as_str().to_owned(),
-                                    _ => {}
-                                }
+                if is_default {
+                    labels.push(SwitchExpressionLabel {
+                        expression: None,
+                        pattern: None,
+                        is_default: true,
+                        span: label_span,
+                    });
+                } else {
+                    for item in child.into_inner() {
+                        match item.as_rule() {
+                            Rule::assignment_expression => {
+                                let item_span = expression_span(&item);
+                                labels.push(SwitchExpressionLabel {
+                                    expression: Some(Box::new(parse_expression_node(item))),
+                                    pattern: None,
+                                    is_default: false,
+                                    span: item_span,
+                                });
                             }
-                            pattern = Some(SwitchPattern {
-                                type_name,
-                                name,
-                                span: pattern_span,
-                            });
+                            Rule::switch_pattern => {
+                                let pattern_span = expression_span(&item);
+                                let mut type_name = String::new();
+                                let mut name = String::new();
+                                for part in item.into_inner() {
+                                    match part.as_rule() {
+                                        Rule::type_name => type_name = part.as_str().trim().to_owned(),
+                                        Rule::identifier => name = part.as_str().to_owned(),
+                                        _ => {}
+                                    }
+                                }
+                                labels.push(SwitchExpressionLabel {
+                                    expression: None,
+                                    pattern: Some(SwitchPattern {
+                                        type_name,
+                                        name,
+                                        span: pattern_span,
+                                    }),
+                                    is_default: false,
+                                    span: pattern_span,
+                                });
+                            }
+                            _ => {}
                         }
-                        _ => {}
                     }
                 }
-                labels.push(SwitchExpressionLabel {
-                    expression,
-                    pattern,
-                    is_default,
-                    span: label_span,
-                });
             }
             Rule::switch_expression_body => {
                 let item = child.into_inner().next().expect("switch arm has a body");
@@ -1978,7 +1997,7 @@ fn parse_switch_expression_case(pair: Pair<Rule>) -> SwitchExpressionCase {
                 });
             }
             Rule::switch_expression_colon_body => {
-                let item = child.into_inner().last().expect("colon arm yields a value");
+                let item = child.into_inner().next().expect("colon arm yields a value");
                 let value = item.into_inner().next().expect("yield has a value");
                 body = Some(SwitchExpressionBody::Yield(Box::new(parse_expression_node(value))));
             }
