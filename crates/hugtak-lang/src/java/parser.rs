@@ -834,13 +834,18 @@ fn parse_statement(pair: Pair<Rule>) -> Statement {
         Rule::empty_statement => Statement::Empty(EmptyStatement { span: span(&pair) }),
         Rule::expression_statement => {
             let statement_span = span(&pair);
-            let expression = pair
+            let expression_pair = pair
                 .into_inner()
                 .find(|part| part.as_rule() == Rule::statement_expression)
-                .map(|part| span(&part))
                 .expect("expression statement has an expression");
+            let expression = span(&expression_pair);
+            let expression_ast = expression_pair
+                .into_inner()
+                .next()
+                .map(parse_expression_node);
             Statement::Expression(ExpressionStatement {
                 expression,
+                expression_ast,
                 span: statement_span,
             })
         }
@@ -868,10 +873,14 @@ fn parse_statement(pair: Pair<Rule>) -> Statement {
 fn parse_switch_statement(pair: Pair<Rule>) -> SwitchStatement {
     let source_span = span(&pair);
     let mut selector = None;
+    let mut selector_ast = None;
     let mut cases = Vec::new();
     for child in pair.into_inner() {
         match child.as_rule() {
-            Rule::condition_text => selector = Some(span(&child)),
+            Rule::condition_text => {
+                selector = Some(span(&child));
+                selector_ast = child.into_inner().next().map(parse_expression_node);
+            }
             Rule::switch_block => {
                 for group in child.into_inner() {
                     if group.as_rule() == Rule::switch_group {
@@ -884,6 +893,7 @@ fn parse_switch_statement(pair: Pair<Rule>) -> SwitchStatement {
     }
     SwitchStatement {
         selector: selector.expect("switch statement has a selector"),
+        selector_ast,
         cases,
         span: source_span,
     }
@@ -946,16 +956,21 @@ fn parse_switch_label(pair: Pair<Rule>) -> SwitchLabel {
 fn parse_synchronized_statement(pair: Pair<Rule>) -> SynchronizedStatement {
     let source_span = span(&pair);
     let mut expression = None;
+    let mut expression_ast = None;
     let mut body = None;
     for child in pair.into_inner() {
         match child.as_rule() {
-            Rule::condition_text => expression = Some(span(&child)),
+            Rule::condition_text => {
+                expression = Some(span(&child));
+                expression_ast = child.into_inner().next().map(parse_expression_node);
+            }
             Rule::block => body = Some(parse_block(child)),
             _ => {}
         }
     }
     SynchronizedStatement {
         expression: expression.expect("synchronized statement has an expression"),
+        expression_ast,
         body: body.expect("synchronized statement has a block"),
         span: source_span,
     }
@@ -1014,38 +1029,65 @@ fn parse_try_statement(pair: Pair<Rule>) -> TryStatement {
 
 fn parse_return_statement(pair: Pair<Rule>) -> ReturnStatement {
     let source_span = span(&pair);
-    let expression = pair
+    let expression_pair = pair
         .into_inner()
-        .find(|child| child.as_rule() == Rule::statement_expression)
-        .map(|child| span(&child));
+        .find(|child| child.as_rule() == Rule::statement_expression);
+    let expression = expression_pair.as_ref().map(span);
+    let expression_ast = expression_pair
+        .and_then(|child| child.into_inner().next())
+        .map(parse_expression_node);
     ReturnStatement {
         expression,
+        expression_ast,
         span: source_span,
     }
 }
 
 fn parse_throw_statement(pair: Pair<Rule>) -> ThrowStatement {
     let source_span = span(&pair);
-    let expression = pair
+    let expression_pair = pair
         .into_inner()
         .find(|child| child.as_rule() == Rule::statement_expression)
-        .map(|child| span(&child))
         .expect("throw statement has an expression");
+    let expression = span(&expression_pair);
+    let expression_ast = expression_pair
+        .into_inner()
+        .next()
+        .map(parse_expression_node);
     ThrowStatement {
         expression,
+        expression_ast,
         span: source_span,
     }
 }
 
 fn parse_assert_statement(pair: Pair<Rule>) -> AssertStatement {
     let source_span = span(&pair);
-    let expression = pair
+    let mut expressions = pair
         .into_inner()
-        .find(|child| child.as_rule() == Rule::statement_expression)
-        .map(|child| span(&child))
-        .expect("assert statement has an expression");
+        .filter(|child| child.as_rule() == Rule::statement_expression);
+    let expression_pair = expressions.next().expect("assert statement has a condition");
+    let expression = span(&expression_pair);
+    let expression_ast = expression_pair
+        .into_inner()
+        .next()
+        .map(parse_expression_node);
+    let detail_pair = expressions.next();
+    let detail = detail_pair.as_ref().map(span);
+    let expression = detail
+        .map(|detail| SourceSpan {
+            start: expression.start,
+            end: detail.end,
+        })
+        .unwrap_or(expression);
+    let detail_ast = detail_pair
+        .and_then(|child| child.into_inner().next())
+        .map(parse_expression_node);
     AssertStatement {
         expression,
+        expression_ast,
+        detail,
+        detail_ast,
         span: source_span,
     }
 }
@@ -1101,7 +1143,9 @@ fn parse_for_statement(pair: Pair<Rule>) -> ForStatement {
     let source_span = span(&pair);
     let mut initializer = None;
     let mut condition = None;
+    let mut condition_ast = None;
     let mut update = None;
+    let mut update_asts = Vec::new();
     let mut body = None;
     for child in pair.into_inner() {
         match child.as_rule() {
@@ -1110,9 +1154,11 @@ fn parse_for_statement(pair: Pair<Rule>) -> ForStatement {
             }
             Rule::for_condition if !child.as_str().trim().is_empty() => {
                 condition = Some(span(&child));
+                condition_ast = child.into_inner().next().map(parse_expression_node);
             }
             Rule::for_update if !child.as_str().trim().is_empty() => {
                 update = Some(span(&child));
+                update_asts = child.into_inner().map(parse_expression_node).collect();
             }
             Rule::block
             | Rule::if_statement
@@ -1138,7 +1184,9 @@ fn parse_for_statement(pair: Pair<Rule>) -> ForStatement {
     ForStatement {
         initializer,
         condition,
+        condition_ast,
         update,
+        update_asts,
         body: body.expect("for statement has a body"),
         span: source_span,
     }
@@ -1148,11 +1196,15 @@ fn parse_enhanced_for_statement(pair: Pair<Rule>) -> EnhancedForStatement {
     let source_span = span(&pair);
     let mut variable = None;
     let mut iterable = None;
+    let mut iterable_ast = None;
     let mut body = None;
     for child in pair.into_inner() {
         match child.as_rule() {
             Rule::enhanced_for_variable => variable = Some(span(&child)),
-            Rule::condition_text => iterable = Some(span(&child)),
+            Rule::condition_text => {
+                iterable = Some(span(&child));
+                iterable_ast = child.into_inner().next().map(parse_expression_node);
+            }
             Rule::block
             | Rule::if_statement
             | Rule::while_statement
@@ -1177,6 +1229,7 @@ fn parse_enhanced_for_statement(pair: Pair<Rule>) -> EnhancedForStatement {
     EnhancedForStatement {
         variable: variable.expect("enhanced for statement has a variable"),
         iterable: iterable.expect("enhanced for statement has an iterable"),
+        iterable_ast,
         body: body.expect("enhanced for statement has a body"),
         span: source_span,
     }
@@ -1185,10 +1238,14 @@ fn parse_enhanced_for_statement(pair: Pair<Rule>) -> EnhancedForStatement {
 fn parse_while_statement(pair: Pair<Rule>) -> WhileStatement {
     let source_span = span(&pair);
     let mut condition = None;
+    let mut condition_ast = None;
     let mut body = None;
     for child in pair.into_inner() {
         match child.as_rule() {
-            Rule::condition_text => condition = Some(span(&child)),
+            Rule::condition_text => {
+                condition = Some(span(&child));
+                condition_ast = child.into_inner().next().map(parse_expression_node);
+            }
             Rule::block
             | Rule::if_statement
             | Rule::while_statement
@@ -1212,6 +1269,7 @@ fn parse_while_statement(pair: Pair<Rule>) -> WhileStatement {
     }
     WhileStatement {
         condition: condition.expect("while statement has a condition"),
+        condition_ast,
         body: body.expect("while statement has a body"),
         span: source_span,
     }
@@ -1220,10 +1278,14 @@ fn parse_while_statement(pair: Pair<Rule>) -> WhileStatement {
 fn parse_do_while_statement(pair: Pair<Rule>) -> DoWhileStatement {
     let source_span = span(&pair);
     let mut condition = None;
+    let mut condition_ast = None;
     let mut body = None;
     for child in pair.into_inner() {
         match child.as_rule() {
-            Rule::condition_text => condition = Some(span(&child)),
+            Rule::condition_text => {
+                condition = Some(span(&child));
+                condition_ast = child.into_inner().next().map(parse_expression_node);
+            }
             Rule::block
             | Rule::if_statement
             | Rule::while_statement
@@ -1248,6 +1310,7 @@ fn parse_do_while_statement(pair: Pair<Rule>) -> DoWhileStatement {
     DoWhileStatement {
         body: body.expect("do-while statement has a body"),
         condition: condition.expect("do-while statement has a condition"),
+        condition_ast,
         span: source_span,
     }
 }
@@ -1255,10 +1318,14 @@ fn parse_do_while_statement(pair: Pair<Rule>) -> DoWhileStatement {
 fn parse_if_statement(pair: Pair<Rule>) -> IfStatement {
     let source_span = span(&pair);
     let mut condition = None;
+    let mut condition_ast = None;
     let mut branches = Vec::new();
     for child in pair.into_inner() {
         match child.as_rule() {
-            Rule::condition_text => condition = Some(span(&child)),
+            Rule::condition_text => {
+                condition = Some(span(&child));
+                condition_ast = child.into_inner().next().map(parse_expression_node);
+            }
             Rule::block
             | Rule::if_statement
             | Rule::while_statement
@@ -1283,6 +1350,7 @@ fn parse_if_statement(pair: Pair<Rule>) -> IfStatement {
     let mut branches = branches.into_iter();
     IfStatement {
         condition: condition.expect("if statement has a condition"),
+        condition_ast,
         then_branch: branches.next().expect("if statement has a then branch"),
         else_branch: branches.next(),
         span: source_span,
@@ -1318,16 +1386,22 @@ fn parse_local_variable_declaration(pair: Pair<Rule>) -> LocalVariableDeclaratio
                 let declarator_span = span(&child);
                 let mut name = String::new();
                 let mut initializer = None;
+                let mut initializer_ast = None;
                 for part in child.into_inner() {
                     match part.as_rule() {
                         Rule::identifier => name = part.as_str().to_owned(),
-                        Rule::field_initializer => initializer = Some(span(&part)),
+                        Rule::local_variable_initializer => {
+                            let expression = part.into_inner().next().expect("initializer expression");
+                            initializer = Some(span(&expression));
+                            initializer_ast = Some(parse_expression_node(expression));
+                        }
                         _ => {}
                     }
                 }
                 declarators.push(VariableDeclarator {
                     name,
                     initializer,
+                    initializer_ast,
                     span: declarator_span,
                 });
             }
