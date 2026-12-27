@@ -1543,15 +1543,13 @@ fn parse_expression_node(pair: Pair<Rule>) -> AnnotationExpression {
         }
         Rule::assignment_expression => {
             let mut children = pair.into_inner();
-            let target = parse_expression_node(
-                children.next().expect("assignment has a target expression"),
-            );
+            let target =
+                parse_expression_node(children.next().expect("assignment has a target expression"));
             let Some(operator) = children.next() else {
                 return target;
             };
-            let value = parse_expression_node(
-                children.next().expect("assignment has a value expression"),
-            );
+            let value =
+                parse_expression_node(children.next().expect("assignment has a value expression"));
             AnnotationExpression {
                 kind: AnnotationExpressionKind::Assignment {
                     operator: operator.as_str().to_owned(),
@@ -1610,6 +1608,24 @@ fn parse_expression_node(pair: Pair<Rule>) -> AnnotationExpression {
         | Rule::shift_expression
         | Rule::additive_expression
         | Rule::multiplicative_expression => parse_binary_expression(pair),
+        Rule::cast_expression => {
+            let mut children = pair.into_inner();
+            let type_name = children
+                .next()
+                .expect("cast has a target type")
+                .as_str()
+                .trim()
+                .to_owned();
+            let expression =
+                parse_expression_node(children.next().expect("cast has an operand expression"));
+            AnnotationExpression {
+                kind: AnnotationExpressionKind::Cast {
+                    type_name,
+                    expression: Box::new(expression),
+                },
+                span: source_span,
+            }
+        }
         Rule::unary_expression => {
             let mut operators = Vec::new();
             let mut operand = None;
@@ -1644,9 +1660,10 @@ fn parse_expression_node(pair: Pair<Rule>) -> AnnotationExpression {
                 },
                 Rule::qualified_name => AnnotationExpression {
                     kind: AnnotationExpressionKind::Name(child.as_str().trim().to_owned()),
-                    span: span(&child),
+                    span: expression_span(&child),
                 },
                 Rule::parenthesized_annotation_expression => {
+                    let child_span = expression_span(&child);
                     let inner = child
                         .into_inner()
                         .find(|p| p.as_rule() == Rule::annotation_expression)
@@ -1655,7 +1672,7 @@ fn parse_expression_node(pair: Pair<Rule>) -> AnnotationExpression {
                         kind: AnnotationExpressionKind::Parenthesized(Box::new(
                             parse_annotation_expression(inner),
                         )),
-                        span: span(&child),
+                        span: child_span,
                     }
                 }
                 _ => unreachable!("unsupported primary annotation expression"),
@@ -1673,23 +1690,48 @@ fn parse_binary_expression(pair: Pair<Rule>) -> AnnotationExpression {
             .expect("binary expression has a left operand"),
     );
     while let Some(operator) = children.next() {
-        let right = parse_expression_node(
-            children
-                .next()
-                .expect("binary expression has a right operand"),
-        );
-        let node_span = SourceSpan {
-            start: left.span.start,
-            end: right.span.end,
-        };
-        left = AnnotationExpression {
-            kind: AnnotationExpressionKind::Binary {
-                operator: operator.as_str().to_owned(),
-                left: Box::new(left),
-                right: Box::new(right),
-            },
-            span: node_span,
-        };
+        if operator.as_rule() == Rule::instanceof_operator {
+            let type_pair = children.next().expect("instanceof has a target type");
+            let type_name = type_pair.as_str().trim().to_owned();
+            let mut end = span(&type_pair).end;
+            let pattern = match children.peek() {
+                Some(next) if next.as_rule() == Rule::identifier => {
+                    let identifier = children.next().expect("instanceof pattern identifier");
+                    end = span(&identifier).end;
+                    Some(identifier.as_str().to_owned())
+                }
+                _ => None,
+            };
+            left = AnnotationExpression {
+                kind: AnnotationExpressionKind::InstanceOf {
+                    expression: Box::new(left.clone()),
+                    type_name,
+                    pattern,
+                },
+                span: SourceSpan {
+                    start: left.span.start,
+                    end,
+                },
+            };
+        } else {
+            let right = parse_expression_node(
+                children
+                    .next()
+                    .expect("binary expression has a right operand"),
+            );
+            let node_span = SourceSpan {
+                start: left.span.start,
+                end: right.span.end,
+            };
+            left = AnnotationExpression {
+                kind: AnnotationExpressionKind::Binary {
+                    operator: operator.as_str().to_owned(),
+                    left: Box::new(left),
+                    right: Box::new(right),
+                },
+                span: node_span,
+            };
+        }
     }
     left
 }

@@ -762,6 +762,14 @@ impl JavaVisitor for Printer<'_> {
             AnnotationExpressionKind::Assignment { operator, .. } => {
                 format!("AssignmentExpression {operator}")
             }
+            AnnotationExpressionKind::Cast { type_name, .. } => {
+                format!("CastExpression type={type_name}")
+            }
+            AnnotationExpressionKind::InstanceOf {
+                type_name, pattern, ..
+            } => {
+                format!("InstanceOfExpression type={type_name} pattern={pattern:?}")
+            }
         };
         self.open(&label, Some(node.span));
         let _ = walk_annotation_expression(self, node);

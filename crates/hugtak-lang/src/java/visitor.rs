@@ -902,6 +902,10 @@ pub fn walk_annotation_expression<V: JavaVisitor>(
             v.visit_annotation_expression(target)?;
             v.visit_annotation_expression(value)
         }
+        AnnotationExpressionKind::Cast { expression, .. }
+        | AnnotationExpressionKind::InstanceOf { expression, .. } => {
+            v.visit_annotation_expression(expression)
+        }
         AnnotationExpressionKind::Literal(_) | AnnotationExpressionKind::Name(_) => {
             ControlFlow::Continue(())
         }

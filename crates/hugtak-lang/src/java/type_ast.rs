@@ -97,6 +97,15 @@ pub enum AnnotationExpressionKind {
         target: Box<AnnotationExpression>,
         value: Box<AnnotationExpression>,
     },
+    Cast {
+        type_name: String,
+        expression: Box<AnnotationExpression>,
+    },
+    InstanceOf {
+        expression: Box<AnnotationExpression>,
+        type_name: String,
+        pattern: Option<String>,
+    },
 }
 
 /// Common header information shared by Java type declarations.

@@ -121,3 +121,39 @@ fn assignment_expressions_are_right_associative() {
     };
     assert!(matches!(value.kind, ExpressionKind::Assignment { .. }));
 }
+
+#[test]
+fn parses_cast_expressions() {
+    let source = "(int) value";
+    let expression = parse_expression(source).unwrap();
+    let ExpressionKind::Cast {
+        type_name,
+        expression: operand,
+    } = expression.kind
+    else {
+        panic!("expected cast expression");
+    };
+    assert_eq!(type_name, "int");
+    assert_eq!(operand.span.as_str(source), "value");
+}
+
+#[test]
+fn parses_instanceof_expressions_with_optional_patterns() {
+    for (source, expected_pattern) in [
+        ("value instanceof String", None),
+        ("value instanceof String text", Some("text")),
+    ] {
+        let expression = parse_expression(source).unwrap();
+        let ExpressionKind::InstanceOf {
+            type_name,
+            pattern,
+            expression: operand,
+        } = expression.kind
+        else {
+            panic!("expected instanceof expression");
+        };
+        assert_eq!(type_name, "String");
+        assert_eq!(pattern.as_deref(), expected_pattern);
+        assert_eq!(operand.span.as_str(source), "value");
+    }
+}
