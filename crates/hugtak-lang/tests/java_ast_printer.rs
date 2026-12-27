@@ -86,3 +86,24 @@ fn span_and_source_fragment_options_are_independent() {
     assert!(!fragments.contains(" @0.."));
     assert!(fragments.contains(r#"source="{ return; }""#));
 }
+
+#[test]
+fn prints_structured_annotation_expression_nodes() {
+    let unit =
+        parse("@Config(enabled = FEATURE && !OTHER, count = 1 + 2 * 3) class Example {}").unwrap();
+    let tree = print_java_ast(&unit, JavaAstPrinterOptions::default());
+
+    for expected in [
+        "BinaryExpression &&",
+        "UnaryExpression !",
+        "AnnotationName FEATURE",
+        "AnnotationName OTHER",
+        "BinaryExpression +",
+        "BinaryExpression *",
+        "AnnotationLiteral \"1\"",
+        "AnnotationLiteral \"2\"",
+        "AnnotationLiteral \"3\"",
+    ] {
+        assert!(tree.contains(expected), "missing {expected} in:\n{tree}");
+    }
+}

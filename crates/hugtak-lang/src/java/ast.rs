@@ -2,10 +2,10 @@ use std::sync::Arc;
 
 use super::options::JavaParserOptions;
 pub use super::type_ast::{
-    Annotation, AnnotationArgument, AnnotationDeclaration, AnnotationMember, AnnotationValue,
-    EnumConstant, EnumDeclaration, InterfaceDeclaration, InterfaceMember, JavaType,
-    RecordComponent, RecordDeclaration, TypeArgument, TypeDeclaration, TypeHeader, TypeKind,
-    TypeParameter,
+    Annotation, AnnotationArgument, AnnotationDeclaration, AnnotationExpression,
+    AnnotationExpressionKind, AnnotationMember, AnnotationValue, EnumConstant, EnumDeclaration,
+    InterfaceDeclaration, InterfaceMember, JavaType, RecordComponent, RecordDeclaration,
+    TypeArgument, TypeDeclaration, TypeHeader, TypeKind, TypeParameter,
 };
 
 /// A half-open byte range into the original source file.

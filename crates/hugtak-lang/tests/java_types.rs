@@ -1,6 +1,9 @@
 #![cfg(feature = "java")]
 
-use hugtak_lang::java::{parse, ClassMember, TypeArgument, TypeDeclaration, TypeKind};
+use hugtak_lang::java::{
+    parse, AnnotationExpressionKind, AnnotationValue, ClassMember, TypeArgument, TypeDeclaration,
+    TypeKind,
+};
 
 #[test]
 fn parses_all_top_level_type_declaration_categories() {
@@ -271,9 +274,11 @@ fn parses_named_positional_nested_and_array_annotation_values() {
     assert_eq!(annotation.name, "Info");
     assert_eq!(annotation.values.len(), 4);
     assert!(annotation.values[0].name.is_none());
-    assert!(
-        matches!(&annotation.values[0].value, AnnotationValue::Expression(value) if value == r#""primary""#)
-    );
+    assert!(matches!(
+        &annotation.values[0].value,
+        AnnotationValue::Expression(value)
+            if matches!(&value.kind, AnnotationExpressionKind::Literal(literal) if literal == r#""primary""#)
+    ));
     assert_eq!(annotation.values[1].name.as_deref(), Some("value"));
     assert!(
         matches!(&annotation.values[2].value, AnnotationValue::Array(values) if values.len() == 2)
@@ -283,6 +288,98 @@ fn parses_named_positional_nested_and_array_annotation_values() {
         &annotation.values[3].value,
         AnnotationValue::Annotation(value) if value.name == "Nested" && value.values.len() == 1
     ));
+}
+
+#[test]
+fn parses_annotation_constant_expressions_with_precedence_and_spans() {
+    use AnnotationExpressionKind as Expr;
+    use AnnotationValue as Value;
+
+    let source = r#"
+        @Config(
+            enabled = FEATURE_A && !FEATURE_B,
+            retries = 1 + 2 * 3,
+            mode = Mode.FAST,
+            classType = String.class,
+            level = (BASE << 2) | 1,
+            selected = FLAG ? First.VALUE : Second.VALUE
+        )
+        class Example {}
+    "#;
+    let unit = parse(source).expect("constant annotation expressions should parse");
+    let TypeDeclaration::Class(class) = &unit.types[0] else {
+        panic!("expected class");
+    };
+    let values = &class.annotations[0].values;
+
+    let Value::Expression(enabled) = &values[0].value else {
+        panic!("expected expression");
+    };
+    let Expr::Binary {
+        operator,
+        left,
+        right,
+    } = &enabled.kind
+    else {
+        panic!("expected logical binary expression");
+    };
+    assert_eq!(operator, "&&");
+    assert!(
+        matches!(&left.kind, Expr::Name(name) if name == "FEATURE_A"),
+        "unexpected left expression: {:?}",
+        left.kind
+    );
+    assert!(matches!(
+        &right.kind,
+        Expr::Unary { operator, operand }
+            if operator == "!" && matches!(&operand.kind, Expr::Name(name) if name == "FEATURE_B")
+    ));
+    assert_eq!(
+        enabled.span.as_str(&unit.source.text),
+        "FEATURE_A && !FEATURE_B"
+    );
+
+    let Value::Expression(retries) = &values[1].value else {
+        panic!("expected expression");
+    };
+    let Expr::Binary {
+        operator, right, ..
+    } = &retries.kind
+    else {
+        panic!("expected addition");
+    };
+    assert_eq!(operator, "+");
+    assert!(matches!(&right.kind, Expr::Binary { operator, .. } if operator == "*"));
+
+    let Value::Expression(mode) = &values[2].value else {
+        panic!("expected expression");
+    };
+    assert!(matches!(&mode.kind, Expr::Name(name) if name == "Mode.FAST"));
+
+    let Value::Expression(class_type) = &values[3].value else {
+        panic!("expected expression");
+    };
+    assert!(matches!(&class_type.kind, Expr::Name(name) if name == "String.class"));
+
+    let Value::Expression(level) = &values[4].value else {
+        panic!("expected expression");
+    };
+    let Expr::Binary { operator, left, .. } = &level.kind else {
+        panic!("expected bitwise expression");
+    };
+    assert_eq!(operator, "|");
+    assert!(matches!(
+        &left.kind,
+        Expr::Parenthesized(inner)
+            if matches!(&inner.kind, Expr::Binary { operator, .. } if operator == "<<")
+    ));
+
+    let Value::Expression(selected) = &values[5].value else {
+        panic!("expected expression");
+    };
+    assert!(matches!(&selected.kind, Expr::Conditional { .. }));
+
+    assert!(parse("@Broken(value = 1 + ) class Example {}").is_err());
 }
 
 #[test]

@@ -70,8 +70,38 @@ annotation_arguments = { annotation_argument ~ ("," ~ annotation_argument)* }
 annotation_argument = { (identifier ~ "=")? ~ annotation_value }
 annotation_value = { annotation | annotation_array | annotation_expression }
 annotation_array = { "{" ~ (annotation_value ~ ("," ~ annotation_value)* ~ ","?)? ~ "}" }
-annotation_expression = { (string_literal | char_literal | parenthesized_expression | (!("," | ")" | "}") ~ ANY))+ }
-parenthesized_expression = { "(" ~ (string_literal | char_literal | parenthesized_expression | (!")" ~ ANY))* ~ ")" }
+annotation_expression = { conditional_expression }
+conditional_expression = { logical_or_expression ~ (conditional_question ~ annotation_expression ~ conditional_colon ~ conditional_expression)? }
+logical_or_expression = { logical_and_expression ~ (logical_or_operator ~ logical_and_expression)* }
+logical_and_expression = { bitwise_or_expression ~ (logical_and_operator ~ bitwise_or_expression)* }
+bitwise_or_expression = { bitwise_xor_expression ~ (bitwise_or_operator ~ bitwise_xor_expression)* }
+bitwise_xor_expression = { bitwise_and_expression ~ (bitwise_xor_operator ~ bitwise_and_expression)* }
+bitwise_and_expression = { equality_expression ~ (bitwise_and_operator ~ equality_expression)* }
+equality_expression = { relational_expression ~ (equality_operator ~ relational_expression)* }
+relational_expression = { shift_expression ~ (relational_operator ~ shift_expression)* }
+shift_expression = { additive_expression ~ (shift_operator ~ additive_expression)* }
+additive_expression = { multiplicative_expression ~ (additive_operator ~ multiplicative_expression)* }
+multiplicative_expression = { unary_expression ~ (multiplicative_operator ~ unary_expression)* }
+unary_expression = { unary_operator* ~ primary_expression }
+primary_expression = { literal | qualified_name | parenthesized_annotation_expression }
+parenthesized_annotation_expression = { "(" ~ annotation_expression ~ ")" }
+literal = { string_literal | char_literal | boolean_literal | null_literal | numeric_literal }
+boolean_literal = { "true" | "false" }
+null_literal = { "null" }
+numeric_literal = @{ ("0" ~ ("x" | "X") ~ ASCII_HEX_DIGIT ~ (ASCII_HEX_DIGIT | "_")* ~ ("l" | "L")? | "0" ~ ("b" | "B") ~ ("0" | "1" | "_")+ ~ ("l" | "L")? | ASCII_DIGIT ~ (ASCII_DIGIT | "_")* ~ ("." ~ (ASCII_DIGIT | "_")*)? ~ (("e" | "E") ~ ("+" | "-")? ~ (ASCII_DIGIT | "_")+)? ~ ("f" | "F" | "d" | "D" | "l" | "L")? ) }
+unary_operator = { "+" | "-" | "!" | "~" }
+multiplicative_operator = { "*" | "/" | "%" }
+additive_operator = { "+" | "-" }
+shift_operator = { ">>>" | "<<" | ">>" }
+relational_operator = { "<=" | ">=" | "<" | ">" }
+equality_operator = { "==" | "!=" }
+bitwise_and_operator = { "&" }
+bitwise_xor_operator = { "^" }
+bitwise_or_operator = { "|" }
+logical_and_operator = { "&&" }
+logical_or_operator = { "||" }
+conditional_question = { "?" }
+conditional_colon = { ":" }
 
 block = { "{" ~ block_item* ~ "}" }
 block_item = _{ block | string_literal | char_literal | line_comment | block_comment | (!("{" | "}") ~ ANY) }

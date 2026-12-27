@@ -62,7 +62,36 @@ pub struct AnnotationArgument {
 pub enum AnnotationValue {
     Annotation(Box<Annotation>),
     Array(Vec<AnnotationValue>),
-    Expression(String),
+    Expression(AnnotationExpression),
+}
+
+/// A structured constant expression used as a Java annotation element value.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AnnotationExpression {
+    pub kind: AnnotationExpressionKind,
+    pub span: SourceSpan,
+}
+
+/// Expression forms accepted in Java annotation element values.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AnnotationExpressionKind {
+    Literal(String),
+    Name(String),
+    Parenthesized(Box<AnnotationExpression>),
+    Unary {
+        operator: String,
+        operand: Box<AnnotationExpression>,
+    },
+    Binary {
+        operator: String,
+        left: Box<AnnotationExpression>,
+        right: Box<AnnotationExpression>,
+    },
+    Conditional {
+        condition: Box<AnnotationExpression>,
+        when_true: Box<AnnotationExpression>,
+        when_false: Box<AnnotationExpression>,
+    },
 }
 
 /// Common header information shared by Java type declarations.

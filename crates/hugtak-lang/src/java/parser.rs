@@ -864,22 +864,163 @@ fn parse_annotation_argument(pair: Pair<Rule>) -> AnnotationArgument {
 }
 
 fn parse_annotation_value(pair: Pair<Rule>) -> AnnotationValue {
-    let raw = pair.as_str().trim().to_owned();
-    let child = pair.into_inner().next();
-    match child {
-        Some(value) if value.as_rule() == Rule::annotation => {
-            AnnotationValue::Annotation(Box::new(parse_annotation(value)))
-        }
-        Some(value) if value.as_rule() == Rule::annotation_array => AnnotationValue::Array(
-            value
+    let child = pair
+        .into_inner()
+        .next()
+        .expect("an annotation value has a child node");
+    match child.as_rule() {
+        Rule::annotation => AnnotationValue::Annotation(Box::new(parse_annotation(child))),
+        Rule::annotation_array => AnnotationValue::Array(
+            child
                 .into_inner()
                 .filter(|p| p.as_rule() == Rule::annotation_value)
                 .map(parse_annotation_value)
                 .collect(),
         ),
-        Some(value) => AnnotationValue::Expression(value.as_str().trim().to_owned()),
-        None => AnnotationValue::Expression(raw),
+        Rule::annotation_expression => {
+            AnnotationValue::Expression(parse_annotation_expression(child))
+        }
+        _ => unreachable!("the grammar restricts annotation values to supported forms"),
     }
+}
+
+fn parse_annotation_expression(pair: Pair<Rule>) -> AnnotationExpression {
+    let source_span = span(&pair);
+    let child = pair
+        .into_inner()
+        .next()
+        .expect("an annotation expression has a root expression");
+    let mut expression = parse_expression_node(child);
+    expression.span = source_span;
+    expression
+}
+
+fn parse_expression_node(pair: Pair<Rule>) -> AnnotationExpression {
+    let source_span = span(&pair);
+    match pair.as_rule() {
+        Rule::annotation_expression => parse_annotation_expression(pair),
+        Rule::conditional_expression => {
+            let mut children = pair.into_inner();
+            let condition = parse_expression_node(
+                children
+                    .next()
+                    .expect("conditional expression has a condition"),
+            );
+            let Some(_) = children.next() else {
+                return condition;
+            };
+            let when_true = parse_expression_node(
+                children
+                    .next()
+                    .expect("conditional expression has a true branch"),
+            );
+            let _colon = children.next().expect("conditional expression has a colon");
+            let when_false = parse_expression_node(
+                children
+                    .next()
+                    .expect("conditional expression has a false branch"),
+            );
+            AnnotationExpression {
+                kind: AnnotationExpressionKind::Conditional {
+                    condition: Box::new(condition),
+                    when_true: Box::new(when_true),
+                    when_false: Box::new(when_false),
+                },
+                span: source_span,
+            }
+        }
+        Rule::logical_or_expression
+        | Rule::logical_and_expression
+        | Rule::bitwise_or_expression
+        | Rule::bitwise_xor_expression
+        | Rule::bitwise_and_expression
+        | Rule::equality_expression
+        | Rule::relational_expression
+        | Rule::shift_expression
+        | Rule::additive_expression
+        | Rule::multiplicative_expression => parse_binary_expression(pair),
+        Rule::unary_expression => {
+            let mut operators = Vec::new();
+            let mut operand = None;
+            for child in pair.into_inner() {
+                if child.as_rule() == Rule::unary_operator {
+                    operators.push(child.as_str().to_owned());
+                } else {
+                    operand = Some(parse_expression_node(child));
+                }
+            }
+            let mut expression = operand.expect("unary expression has an operand");
+            for operator in operators.into_iter().rev() {
+                expression = AnnotationExpression {
+                    kind: AnnotationExpressionKind::Unary {
+                        operator,
+                        operand: Box::new(expression),
+                    },
+                    span: source_span,
+                };
+            }
+            expression
+        }
+        Rule::primary_expression => {
+            let child = pair
+                .into_inner()
+                .next()
+                .expect("primary expression has a child");
+            match child.as_rule() {
+                Rule::literal => AnnotationExpression {
+                    kind: AnnotationExpressionKind::Literal(child.as_str().trim().to_owned()),
+                    span: source_span,
+                },
+                Rule::qualified_name => AnnotationExpression {
+                    kind: AnnotationExpressionKind::Name(child.as_str().trim().to_owned()),
+                    span: source_span,
+                },
+                Rule::parenthesized_annotation_expression => {
+                    let inner = child
+                        .into_inner()
+                        .find(|p| p.as_rule() == Rule::annotation_expression)
+                        .expect("parenthesized expression has an expression");
+                    AnnotationExpression {
+                        kind: AnnotationExpressionKind::Parenthesized(Box::new(
+                            parse_annotation_expression(inner),
+                        )),
+                        span: source_span,
+                    }
+                }
+                _ => unreachable!("unsupported primary annotation expression"),
+            }
+        }
+        _ => unreachable!("unsupported annotation expression grammar rule"),
+    }
+}
+
+fn parse_binary_expression(pair: Pair<Rule>) -> AnnotationExpression {
+    let mut children = pair.into_inner();
+    let mut left = parse_expression_node(
+        children
+            .next()
+            .expect("binary expression has a left operand"),
+    );
+    while let Some(operator) = children.next() {
+        let right = parse_expression_node(
+            children
+                .next()
+                .expect("binary expression has a right operand"),
+        );
+        let node_span = SourceSpan {
+            start: left.span.start,
+            end: right.span.end,
+        };
+        left = AnnotationExpression {
+            kind: AnnotationExpressionKind::Binary {
+                operator: operator.as_str().to_owned(),
+                left: Box::new(left),
+                right: Box::new(right),
+            },
+            span: node_span,
+        };
+    }
+    left
 }
 
 fn parse_record_component(pair: Pair<Rule>) -> RecordComponent {
