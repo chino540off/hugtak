@@ -9,7 +9,7 @@ use std::ops::ControlFlow;
 use super::{
     Annotation, AnnotationArgument, AnnotationDeclaration, AnnotationExpression, AnnotationMember,
     AnnotationValue, AssertStatement, BlockStatement, CatchClause, ClassDeclaration, ClassMember,
-    CompilationUnit, ConstructorDeclaration, DoWhileStatement, EmptyStatement,
+    CompilationUnit, ConstructorDeclaration, DoWhileStatement, EmptyStatement, Expression,
     EnhancedForStatement, EnumConstant, EnumDeclaration, ExpressionStatement, FieldDeclaration,
     ForStatement, IfStatement, ImportDeclaration, InstanceInitializerBlock, InterfaceDeclaration,
     InterfaceMember, JavaType, JumpStatement, LabeledStatement, LocalVariableDeclaration,
@@ -440,6 +440,17 @@ pub trait JavaVisitor {
         ControlFlow::Continue(())
     }
 
+    /// Visit a general Java expression node.
+    ///
+    /// The annotation-expression callback remains as a compatibility hook;
+    /// its default implementation performs the expression traversal.
+    fn visit_expression(&mut self, node: &Expression) -> ControlFlow<Self::Break>
+    where
+        Self: Sized,
+    {
+        self.visit_annotation_expression(node)
+    }
+
     fn visit_annotation_expression(
         &mut self,
         node: &AnnotationExpression,
@@ -675,7 +686,7 @@ pub fn walk_switch_statement<V: JavaVisitor>(
     n: &SwitchStatement,
 ) -> ControlFlow<V::Break> {
     if let Some(selector) = &n.selector_ast {
-        v.visit_annotation_expression(selector)?;
+        v.visit_expression(selector)?;
     }
     for case in &n.cases {
         v.visit_switch_case(case)?;
@@ -695,7 +706,7 @@ pub fn walk_switch_case<V: JavaVisitor>(v: &mut V, n: &SwitchCase) -> ControlFlo
 
 pub fn walk_switch_label<V: JavaVisitor>(v: &mut V, n: &SwitchLabel) -> ControlFlow<V::Break> {
     if let Some(expression) = &n.expression_ast {
-        v.visit_annotation_expression(expression)?;
+        v.visit_expression(expression)?;
     }
     ControlFlow::Continue(())
 }
@@ -705,7 +716,7 @@ pub fn walk_synchronized_statement<V: JavaVisitor>(
     n: &SynchronizedStatement,
 ) -> ControlFlow<V::Break> {
     if let Some(expression) = &n.expression_ast {
-        v.visit_annotation_expression(expression)?;
+        v.visit_expression(expression)?;
     }
     v.visit_block_statement(&n.body)
 }
@@ -730,7 +741,7 @@ pub fn walk_return_statement<V: JavaVisitor>(
     n: &ReturnStatement,
 ) -> ControlFlow<V::Break> {
     if let Some(expression) = &n.expression_ast {
-        v.visit_annotation_expression(expression)?;
+        v.visit_expression(expression)?;
     }
     ControlFlow::Continue(())
 }
@@ -739,7 +750,7 @@ pub fn walk_throw_statement<V: JavaVisitor>(
     v: &mut V,
     n: &ThrowStatement,
 ) -> ControlFlow<V::Break> {
-    v.visit_annotation_expression(&n.expression_ast.as_ref().expect("parsed throw expression"))?;
+    v.visit_expression(&n.expression_ast.as_ref().expect("parsed throw expression"))?;
     ControlFlow::Continue(())
 }
 
@@ -748,10 +759,10 @@ pub fn walk_assert_statement<V: JavaVisitor>(
     n: &AssertStatement,
 ) -> ControlFlow<V::Break> {
     if let Some(expression) = &n.expression_ast {
-        v.visit_annotation_expression(expression)?;
+        v.visit_expression(expression)?;
     }
     if let Some(detail) = &n.detail_ast {
-        v.visit_annotation_expression(detail)?;
+        v.visit_expression(detail)?;
     }
     ControlFlow::Continue(())
 }
@@ -772,10 +783,10 @@ pub fn walk_labeled_statement<V: JavaVisitor>(
 
 pub fn walk_for_statement<V: JavaVisitor>(v: &mut V, n: &ForStatement) -> ControlFlow<V::Break> {
     for expression in &n.update_asts {
-        v.visit_annotation_expression(expression)?;
+        v.visit_expression(expression)?;
     }
     if let Some(condition) = &n.condition_ast {
-        v.visit_annotation_expression(condition)?;
+        v.visit_expression(condition)?;
     }
     v.visit_statement(&n.body)
 }
@@ -785,7 +796,7 @@ pub fn walk_enhanced_for_statement<V: JavaVisitor>(
     n: &EnhancedForStatement,
 ) -> ControlFlow<V::Break> {
     if let Some(iterable) = &n.iterable_ast {
-        v.visit_annotation_expression(iterable)?;
+        v.visit_expression(iterable)?;
     }
     v.visit_statement(&n.body)
 }
@@ -795,7 +806,7 @@ pub fn walk_while_statement<V: JavaVisitor>(
     n: &WhileStatement,
 ) -> ControlFlow<V::Break> {
     if let Some(condition) = &n.condition_ast {
-        v.visit_annotation_expression(condition)?;
+        v.visit_expression(condition)?;
     }
     v.visit_statement(&n.body)
 }
@@ -805,14 +816,14 @@ pub fn walk_do_while_statement<V: JavaVisitor>(
     n: &DoWhileStatement,
 ) -> ControlFlow<V::Break> {
     if let Some(condition) = &n.condition_ast {
-        v.visit_annotation_expression(condition)?;
+        v.visit_expression(condition)?;
     }
     v.visit_statement(&n.body)
 }
 
 pub fn walk_if_statement<V: JavaVisitor>(v: &mut V, n: &IfStatement) -> ControlFlow<V::Break> {
     if let Some(condition) = &n.condition_ast {
-        v.visit_annotation_expression(condition)?;
+        v.visit_expression(condition)?;
     }
     v.visit_statement(&n.then_branch)?;
     if let Some(branch) = &n.else_branch {
@@ -833,7 +844,7 @@ pub fn walk_expression_statement<V: JavaVisitor>(
     n: &ExpressionStatement,
 ) -> ControlFlow<V::Break> {
     if let Some(expression) = &n.expression_ast {
-        v.visit_annotation_expression(expression)?;
+        v.visit_expression(expression)?;
     }
     ControlFlow::Continue(())
 }
@@ -855,7 +866,7 @@ pub fn walk_variable_declarator<V: JavaVisitor>(
     n: &VariableDeclarator,
 ) -> ControlFlow<V::Break> {
     if let Some(initializer) = &n.initializer_ast {
-        v.visit_annotation_expression(initializer)?;
+        v.visit_expression(initializer)?;
     }
     ControlFlow::Continue(())
 }
@@ -959,7 +970,7 @@ pub fn walk_annotation_value<V: JavaVisitor>(
             }
             ControlFlow::Continue(())
         }
-        AnnotationValue::Expression(value) => v.visit_annotation_expression(value),
+        AnnotationValue::Expression(value) => v.visit_expression(value),
     }
 }
 
@@ -968,7 +979,7 @@ pub fn walk_yield_statement<V: JavaVisitor>(
     n: &YieldStatement,
 ) -> ControlFlow<V::Break> {
     if let Some(expression) = &n.expression_ast {
-        v.visit_annotation_expression(expression)?;
+        v.visit_expression(expression)?;
     }
     ControlFlow::Continue(())
 }
@@ -977,7 +988,7 @@ pub fn walk_switch_expression<V: JavaVisitor>(
     v: &mut V,
     n: &SwitchExpression,
 ) -> ControlFlow<V::Break> {
-    v.visit_annotation_expression(&n.selector)?;
+    v.visit_expression(&n.selector)?;
     for case in &n.cases {
         v.visit_switch_expression_case(case)?;
     }
@@ -994,7 +1005,7 @@ pub fn walk_switch_expression_case<V: JavaVisitor>(
     match &n.body {
         SwitchExpressionBody::Expression(value)
         | SwitchExpressionBody::Throw(value)
-        | SwitchExpressionBody::Yield(value) => v.visit_annotation_expression(value),
+        | SwitchExpressionBody::Yield(value) => v.visit_expression(value),
         SwitchExpressionBody::Block(block) => v.visit_block_statement(block),
     }
 }
@@ -1004,7 +1015,7 @@ pub fn walk_switch_expression_label<V: JavaVisitor>(
     n: &SwitchExpressionLabel,
 ) -> ControlFlow<V::Break> {
     if let Some(expression) = &n.expression {
-        v.visit_annotation_expression(expression)?;
+        v.visit_expression(expression)?;
     }
     if let Some(pattern) = &n.pattern {
         v.visit_switch_pattern(pattern)?;
@@ -1026,6 +1037,14 @@ pub fn walk_lambda_parameter<V: JavaVisitor>(
     ControlFlow::Continue(())
 }
 
+/// Walk all owned children of a general Java expression in source order.
+pub fn walk_expression<V: JavaVisitor>(
+    v: &mut V,
+    n: &Expression,
+) -> ControlFlow<V::Break> {
+    walk_annotation_expression(v, n)
+}
+
 pub fn walk_annotation_expression<V: JavaVisitor>(
     v: &mut V,
     n: &AnnotationExpression,
@@ -1034,48 +1053,48 @@ pub fn walk_annotation_expression<V: JavaVisitor>(
     match &n.kind {
         AnnotationExpressionKind::Parenthesized(value)
         | AnnotationExpressionKind::Unary { operand: value, .. } => {
-            v.visit_annotation_expression(value)
+            v.visit_expression(value)
         }
         AnnotationExpressionKind::Binary { left, right, .. } => {
-            v.visit_annotation_expression(left)?;
-            v.visit_annotation_expression(right)
+            v.visit_expression(left)?;
+            v.visit_expression(right)
         }
         AnnotationExpressionKind::Conditional {
             condition,
             when_true,
             when_false,
         } => {
-            v.visit_annotation_expression(condition)?;
-            v.visit_annotation_expression(when_true)?;
-            v.visit_annotation_expression(when_false)
+            v.visit_expression(condition)?;
+            v.visit_expression(when_true)?;
+            v.visit_expression(when_false)
         }
         AnnotationExpressionKind::Assignment { target, value, .. } => {
-            v.visit_annotation_expression(target)?;
-            v.visit_annotation_expression(value)
+            v.visit_expression(target)?;
+            v.visit_expression(value)
         }
         AnnotationExpressionKind::Cast { expression, .. }
         | AnnotationExpressionKind::InstanceOf { expression, .. }
         | AnnotationExpressionKind::Postfix { expression, .. } => {
-            v.visit_annotation_expression(expression)
+            v.visit_expression(expression)
         }
         AnnotationExpressionKind::FieldAccess { receiver, .. } => {
-            v.visit_annotation_expression(receiver)
+            v.visit_expression(receiver)
         }
         AnnotationExpressionKind::ArrayAccess { array, index } => {
-            v.visit_annotation_expression(array)?;
-            v.visit_annotation_expression(index)
+            v.visit_expression(array)?;
+            v.visit_expression(index)
         }
         AnnotationExpressionKind::MethodInvocation { callee, arguments } => {
-            v.visit_annotation_expression(callee)?;
+            v.visit_expression(callee)?;
             for argument in arguments {
-                v.visit_annotation_expression(argument)?;
+                v.visit_expression(argument)?;
             }
             ControlFlow::Continue(())
         }
         AnnotationExpressionKind::ObjectCreation { arguments, .. }
         | AnnotationExpressionKind::ConstructorInvocation { arguments, .. } => {
             for argument in arguments {
-                v.visit_annotation_expression(argument)?;
+                v.visit_expression(argument)?;
             }
             ControlFlow::Continue(())
         }
@@ -1085,16 +1104,16 @@ pub fn walk_annotation_expression<V: JavaVisitor>(
             ..
         } => {
             for dimension in dimensions.iter().flatten() {
-                v.visit_annotation_expression(dimension)?;
+                v.visit_expression(dimension)?;
             }
             if let Some(initializer) = initializer {
-                v.visit_annotation_expression(initializer)?;
+                v.visit_expression(initializer)?;
             }
             ControlFlow::Continue(())
         }
         AnnotationExpressionKind::ArrayInitializer { values } => {
             for value in values {
-                v.visit_annotation_expression(value)?;
+                v.visit_expression(value)?;
             }
             ControlFlow::Continue(())
         }
@@ -1104,13 +1123,13 @@ pub fn walk_annotation_expression<V: JavaVisitor>(
             }
             match &lambda.body {
                 super::LambdaBody::Expression(expression) => {
-                    v.visit_annotation_expression(expression)
+                    v.visit_expression(expression)
                 }
                 super::LambdaBody::Block(block) => v.visit_block_statement(block),
             }
         }
         AnnotationExpressionKind::MethodReference { qualifier, .. } => {
-            v.visit_annotation_expression(qualifier)
+            v.visit_expression(qualifier)
         }
         AnnotationExpressionKind::Switch(value) => v.visit_switch_expression(value),
         AnnotationExpressionKind::Literal(_) | AnnotationExpressionKind::Name(_) => {
