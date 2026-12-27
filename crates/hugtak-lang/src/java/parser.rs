@@ -1070,7 +1070,9 @@ fn parse_assert_statement(pair: Pair<Rule>) -> AssertStatement {
     let mut expressions = pair
         .into_inner()
         .filter(|child| child.as_rule() == Rule::statement_expression);
-    let expression_pair = expressions.next().expect("assert statement has a condition");
+    let expression_pair = expressions
+        .next()
+        .expect("assert statement has a condition");
     let expression = span(&expression_pair);
     let expression_ast = expression_pair
         .into_inner()
@@ -1164,8 +1166,10 @@ fn parse_for_statement(pair: Pair<Rule>) -> ForStatement {
                                 Some(parse_local_variable_declaration_inner(initializer_pair));
                         }
                         Rule::for_init_expression => {
-                            initializer_asts =
-                                initializer_pair.into_inner().map(parse_expression_node).collect();
+                            initializer_asts = initializer_pair
+                                .into_inner()
+                                .map(parse_expression_node)
+                                .collect();
                         }
                         _ => {}
                     }
@@ -1416,7 +1420,8 @@ fn parse_local_variable_declaration_inner(pair: Pair<Rule>) -> LocalVariableDecl
                     match part.as_rule() {
                         Rule::identifier => name = part.as_str().to_owned(),
                         Rule::local_variable_initializer => {
-                            let expression = part.into_inner().next().expect("initializer expression");
+                            let expression =
+                                part.into_inner().next().expect("initializer expression");
                             initializer = Some(span(&expression));
                             initializer_ast = Some(parse_expression_node(expression));
                         }
@@ -1994,7 +1999,9 @@ fn parse_switch_expression_case(pair: Pair<Rule>) -> SwitchExpressionCase {
                                 let mut name = String::new();
                                 for part in item.into_inner() {
                                     match part.as_rule() {
-                                        Rule::type_name => type_name = part.as_str().trim().to_owned(),
+                                        Rule::type_name => {
+                                            type_name = part.as_str().trim().to_owned()
+                                        }
                                         Rule::identifier => name = part.as_str().to_owned(),
                                         _ => {}
                                     }
@@ -2029,7 +2036,9 @@ fn parse_switch_expression_case(pair: Pair<Rule>) -> SwitchExpressionCase {
             Rule::switch_expression_colon_body => {
                 let item = child.into_inner().next().expect("colon arm yields a value");
                 let value = item.into_inner().next().expect("yield has a value");
-                body = Some(SwitchExpressionBody::Yield(Box::new(parse_expression_node(value))));
+                body = Some(SwitchExpressionBody::Yield(Box::new(
+                    parse_expression_node(value),
+                )));
             }
             _ => {}
         }

@@ -676,7 +676,10 @@ fn parses_typed_expressions_in_statement_contexts() {
         panic!("expected local declaration");
     };
     assert!(matches!(
-        local.declarators[0].initializer_ast.as_ref().map(|value| &value.kind),
+        local.declarators[0]
+            .initializer_ast
+            .as_ref()
+            .map(|value| &value.kind),
         Some(ExpressionKind::Binary { .. })
     ));
 
@@ -691,7 +694,10 @@ fn parses_typed_expressions_in_statement_contexts() {
         panic!("expected return branch");
     };
     assert!(matches!(
-        return_statement.expression_ast.as_ref().map(|value| &value.kind),
+        return_statement
+            .expression_ast
+            .as_ref()
+            .map(|value| &value.kind),
         Some(ExpressionKind::MethodInvocation { .. })
     ));
 }
@@ -709,7 +715,10 @@ fn parses_for_loop_condition_and_update_expressions() {
         panic!("expected for statement");
     };
     assert!(matches!(
-        for_statement.condition_ast.as_ref().map(|value| &value.kind),
+        for_statement
+            .condition_ast
+            .as_ref()
+            .map(|value| &value.kind),
         Some(ExpressionKind::Binary { .. })
     ));
     assert!(matches!(

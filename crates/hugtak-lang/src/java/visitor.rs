@@ -9,17 +9,17 @@ use std::ops::ControlFlow;
 use super::{
     Annotation, AnnotationArgument, AnnotationDeclaration, AnnotationExpression, AnnotationMember,
     AnnotationValue, AssertStatement, BlockStatement, CatchClause, ClassDeclaration, ClassMember,
-    CompilationUnit, ConstructorDeclaration, DoWhileStatement, EmptyStatement, Expression,
-    EnhancedForStatement, EnumConstant, EnumDeclaration, ExpressionStatement, FieldDeclaration,
-    ForStatement, IfStatement, ImportDeclaration, InstanceInitializerBlock, InterfaceDeclaration,
-    InterfaceMember, JavaType, JumpStatement, LabeledStatement, LocalVariableDeclaration,
-    LambdaParameter, MethodDeclaration, ModuleDeclaration, ModuleDirective, PackageDeclaration,
-    Parameter,
-    ReceiverParameter, RecordComponent, RecordDeclaration, ReturnStatement, Statement,
-    StaticInitializerBlock, SwitchCase, SwitchLabel, SwitchStatement, SynchronizedStatement,
-    ThrowStatement, TryStatement, TypeArgument, TypeDeclaration, TypeHeader, TypeParameter,
-    VariableDeclarator, WhileStatement, YieldStatement, SwitchExpression, SwitchExpressionBody,
-    SwitchExpressionCase, SwitchExpressionLabel, SwitchPattern,
+    CompilationUnit, ConstructorDeclaration, DoWhileStatement, EmptyStatement,
+    EnhancedForStatement, EnumConstant, EnumDeclaration, Expression, ExpressionStatement,
+    FieldDeclaration, ForStatement, IfStatement, ImportDeclaration, InstanceInitializerBlock,
+    InterfaceDeclaration, InterfaceMember, JavaType, JumpStatement, LabeledStatement,
+    LambdaParameter, LocalVariableDeclaration, MethodDeclaration, ModuleDeclaration,
+    ModuleDirective, PackageDeclaration, Parameter, ReceiverParameter, RecordComponent,
+    RecordDeclaration, ReturnStatement, Statement, StaticInitializerBlock, SwitchCase,
+    SwitchExpression, SwitchExpressionBody, SwitchExpressionCase, SwitchExpressionLabel,
+    SwitchLabel, SwitchPattern, SwitchStatement, SynchronizedStatement, ThrowStatement,
+    TryStatement, TypeArgument, TypeDeclaration, TypeHeader, TypeParameter, VariableDeclarator,
+    WhileStatement, YieldStatement,
 };
 
 /// Visits nodes in a Java AST.
@@ -419,14 +419,20 @@ pub trait JavaVisitor {
         walk_switch_expression(self, node)
     }
 
-    fn visit_switch_expression_case(&mut self, node: &SwitchExpressionCase) -> ControlFlow<Self::Break>
+    fn visit_switch_expression_case(
+        &mut self,
+        node: &SwitchExpressionCase,
+    ) -> ControlFlow<Self::Break>
     where
         Self: Sized,
     {
         walk_switch_expression_case(self, node)
     }
 
-    fn visit_switch_expression_label(&mut self, node: &SwitchExpressionLabel) -> ControlFlow<Self::Break>
+    fn visit_switch_expression_label(
+        &mut self,
+        node: &SwitchExpressionLabel,
+    ) -> ControlFlow<Self::Break>
     where
         Self: Sized,
     {
@@ -1044,10 +1050,7 @@ pub fn walk_lambda_parameter<V: JavaVisitor>(
 }
 
 /// Walk all owned children of a general Java expression in source order.
-pub fn walk_expression<V: JavaVisitor>(
-    v: &mut V,
-    n: &Expression,
-) -> ControlFlow<V::Break> {
+pub fn walk_expression<V: JavaVisitor>(v: &mut V, n: &Expression) -> ControlFlow<V::Break> {
     walk_annotation_expression(v, n)
 }
 
@@ -1058,9 +1061,7 @@ pub fn walk_annotation_expression<V: JavaVisitor>(
     use super::AnnotationExpressionKind;
     match &n.kind {
         AnnotationExpressionKind::Parenthesized(value)
-        | AnnotationExpressionKind::Unary { operand: value, .. } => {
-            v.visit_expression(value)
-        }
+        | AnnotationExpressionKind::Unary { operand: value, .. } => v.visit_expression(value),
         AnnotationExpressionKind::Binary { left, right, .. } => {
             v.visit_expression(left)?;
             v.visit_expression(right)
@@ -1080,12 +1081,8 @@ pub fn walk_annotation_expression<V: JavaVisitor>(
         }
         AnnotationExpressionKind::Cast { expression, .. }
         | AnnotationExpressionKind::InstanceOf { expression, .. }
-        | AnnotationExpressionKind::Postfix { expression, .. } => {
-            v.visit_expression(expression)
-        }
-        AnnotationExpressionKind::FieldAccess { receiver, .. } => {
-            v.visit_expression(receiver)
-        }
+        | AnnotationExpressionKind::Postfix { expression, .. } => v.visit_expression(expression),
+        AnnotationExpressionKind::FieldAccess { receiver, .. } => v.visit_expression(receiver),
         AnnotationExpressionKind::ArrayAccess { array, index } => {
             v.visit_expression(array)?;
             v.visit_expression(index)
@@ -1128,9 +1125,7 @@ pub fn walk_annotation_expression<V: JavaVisitor>(
                 v.visit_lambda_parameter(parameter)?;
             }
             match &lambda.body {
-                super::LambdaBody::Expression(expression) => {
-                    v.visit_expression(expression)
-                }
+                super::LambdaBody::Expression(expression) => v.visit_expression(expression),
                 super::LambdaBody::Block(block) => v.visit_block_statement(block),
             }
         }

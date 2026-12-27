@@ -317,7 +317,8 @@ fn parses_switch_expressions_with_expression_and_throw_arms() {
 
 #[test]
 fn parses_switch_expression_type_patterns_and_yield_blocks() {
-    let source = r#"switch (value) { case String text -> { yield text; } default -> { yield "other"; } }"#;
+    let source =
+        r#"switch (value) { case String text -> { yield text; } default -> { yield "other"; } }"#;
     let expression = parse_expression(source).unwrap();
     let ExpressionKind::Switch(switch) = expression.kind else {
         panic!("expected switch expression");
@@ -383,10 +384,7 @@ fn generic_expression_visitor_traverses_nested_expressions_once() {
     let result = recorder.visit_expression(&expression);
 
     assert_eq!(result, ControlFlow::Continue(()));
-    assert_eq!(
-        recorder.0,
-        ["binary", "name", "binary", "name", "name"]
-    );
+    assert_eq!(recorder.0, ["binary", "name", "binary", "name", "name"]);
 }
 
 #[test]
