@@ -138,6 +138,25 @@ pub enum Statement {
     If(IfStatement),
     While(WhileStatement),
     DoWhile(DoWhileStatement),
+    For(ForStatement),
+    EnhancedFor(EnhancedForStatement),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ForStatement {
+    pub initializer: Option<SourceSpan>,
+    pub condition: Option<SourceSpan>,
+    pub update: Option<SourceSpan>,
+    pub body: Box<Statement>,
+    pub span: SourceSpan,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EnhancedForStatement {
+    pub variable: SourceSpan,
+    pub iterable: SourceSpan,
+    pub body: Box<Statement>,
+    pub span: SourceSpan,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

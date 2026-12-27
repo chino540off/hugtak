@@ -780,6 +780,8 @@ fn parse_block(pair: Pair<Rule>) -> BlockStatement {
             | Rule::if_statement
             | Rule::while_statement
             | Rule::do_while_statement
+            | Rule::enhanced_for_statement
+            | Rule::for_statement
             | Rule::empty_statement
             | Rule::expression_statement => statements.push(parse_statement(child)),
             _ => {}
@@ -813,7 +815,74 @@ fn parse_statement(pair: Pair<Rule>) -> Statement {
         Rule::if_statement => Statement::If(parse_if_statement(pair)),
         Rule::while_statement => Statement::While(parse_while_statement(pair)),
         Rule::do_while_statement => Statement::DoWhile(parse_do_while_statement(pair)),
+        Rule::for_statement => Statement::For(parse_for_statement(pair)),
+        Rule::enhanced_for_statement => Statement::EnhancedFor(parse_enhanced_for_statement(pair)),
         _ => unreachable!("only supported statement rules are passed here"),
+    }
+}
+
+fn parse_for_statement(pair: Pair<Rule>) -> ForStatement {
+    let source_span = span(&pair);
+    let mut initializer = None;
+    let mut condition = None;
+    let mut update = None;
+    let mut body = None;
+    for child in pair.into_inner() {
+        match child.as_rule() {
+            Rule::for_init if !child.as_str().trim().is_empty() => {
+                initializer = Some(span(&child));
+            }
+            Rule::for_condition if !child.as_str().trim().is_empty() => {
+                condition = Some(span(&child));
+            }
+            Rule::for_update if !child.as_str().trim().is_empty() => {
+                update = Some(span(&child));
+            }
+            Rule::block
+            | Rule::if_statement
+            | Rule::while_statement
+            | Rule::do_while_statement
+            | Rule::enhanced_for_statement
+            | Rule::for_statement
+            | Rule::empty_statement
+            | Rule::expression_statement => body = Some(Box::new(parse_statement(child))),
+            _ => {}
+        }
+    }
+    ForStatement {
+        initializer,
+        condition,
+        update,
+        body: body.expect("for statement has a body"),
+        span: source_span,
+    }
+}
+
+fn parse_enhanced_for_statement(pair: Pair<Rule>) -> EnhancedForStatement {
+    let source_span = span(&pair);
+    let mut variable = None;
+    let mut iterable = None;
+    let mut body = None;
+    for child in pair.into_inner() {
+        match child.as_rule() {
+            Rule::enhanced_for_variable => variable = Some(span(&child)),
+            Rule::condition_text => iterable = Some(span(&child)),
+            Rule::block
+            | Rule::if_statement
+            | Rule::while_statement
+            | Rule::do_while_statement
+            | Rule::enhanced_for_statement
+            | Rule::for_statement
+            | Rule::empty_statement
+            | Rule::expression_statement => body = Some(Box::new(parse_statement(child))),
+            _ => {}
+        }
+    }
+    EnhancedForStatement {
+        variable: variable.expect("enhanced for statement has a variable"),
+        iterable: iterable.expect("enhanced for statement has an iterable"),
+        body: body.expect("enhanced for statement has a body"),
+        span: source_span,
     }
 }
 
@@ -828,6 +897,8 @@ fn parse_while_statement(pair: Pair<Rule>) -> WhileStatement {
             | Rule::if_statement
             | Rule::while_statement
             | Rule::do_while_statement
+            | Rule::enhanced_for_statement
+            | Rule::for_statement
             | Rule::empty_statement
             | Rule::expression_statement => body = Some(Box::new(parse_statement(child))),
             _ => {}
@@ -851,6 +922,8 @@ fn parse_do_while_statement(pair: Pair<Rule>) -> DoWhileStatement {
             | Rule::if_statement
             | Rule::while_statement
             | Rule::do_while_statement
+            | Rule::enhanced_for_statement
+            | Rule::for_statement
             | Rule::empty_statement
             | Rule::expression_statement => body = Some(Box::new(parse_statement(child))),
             _ => {}
@@ -874,6 +947,8 @@ fn parse_if_statement(pair: Pair<Rule>) -> IfStatement {
             | Rule::if_statement
             | Rule::while_statement
             | Rule::do_while_statement
+            | Rule::enhanced_for_statement
+            | Rule::for_statement
             | Rule::empty_statement
             | Rule::expression_statement => branches.push(Box::new(parse_statement(child))),
             _ => {}

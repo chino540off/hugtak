@@ -9,7 +9,8 @@ use std::ops::ControlFlow;
 use super::{
     Annotation, AnnotationArgument, AnnotationDeclaration, AnnotationExpression, AnnotationMember,
     AnnotationValue, BlockStatement, ClassDeclaration, ClassMember, CompilationUnit,
-    DoWhileStatement, EmptyStatement, ExpressionStatement, IfStatement, LocalVariableDeclaration,
+    DoWhileStatement, EmptyStatement, EnhancedForStatement, ExpressionStatement, ForStatement,
+    IfStatement, LocalVariableDeclaration,
     WhileStatement,
     VariableDeclarator,
     ConstructorDeclaration, EnumConstant, EnumDeclaration, FieldDeclaration, ImportDeclaration,
@@ -147,6 +148,23 @@ pub trait JavaVisitor {
         Self: Sized,
     {
         walk_block_statement(self, node)
+    }
+
+    fn visit_for_statement(&mut self, node: &ForStatement) -> ControlFlow<Self::Break>
+    where
+        Self: Sized,
+    {
+        walk_for_statement(self, node)
+    }
+
+    fn visit_enhanced_for_statement(
+        &mut self,
+        node: &EnhancedForStatement,
+    ) -> ControlFlow<Self::Break>
+    where
+        Self: Sized,
+    {
+        walk_enhanced_for_statement(self, node)
     }
 
     fn visit_while_statement(&mut self, node: &WhileStatement) -> ControlFlow<Self::Break>
@@ -517,7 +535,23 @@ pub fn walk_statement<V: JavaVisitor>(v: &mut V, n: &Statement) -> ControlFlow<V
         Statement::If(value) => v.visit_if_statement(value),
         Statement::While(value) => v.visit_while_statement(value),
         Statement::DoWhile(value) => v.visit_do_while_statement(value),
+        Statement::For(value) => v.visit_for_statement(value),
+        Statement::EnhancedFor(value) => v.visit_enhanced_for_statement(value),
     }
+}
+
+pub fn walk_for_statement<V: JavaVisitor>(
+    v: &mut V,
+    n: &ForStatement,
+) -> ControlFlow<V::Break> {
+    v.visit_statement(&n.body)
+}
+
+pub fn walk_enhanced_for_statement<V: JavaVisitor>(
+    v: &mut V,
+    n: &EnhancedForStatement,
+) -> ControlFlow<V::Break> {
+    v.visit_statement(&n.body)
 }
 
 pub fn walk_while_statement<V: JavaVisitor>(

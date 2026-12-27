@@ -294,3 +294,44 @@ fn structural_printer_distinguishes_while_loop_forms() {
     assert!(output.contains("WhileStatement"));
     assert!(output.contains("DoWhileStatement"));
 }
+
+#[test]
+fn parses_traditional_and_enhanced_for_loops() {
+    let source = "class Example { void run() { for (int i = 0; i < limit; i++) tick(i); for (Item item : items) visit(item); } }";
+    let unit = parse(source).unwrap();
+    let hugtak_lang::java::TypeDeclaration::Class(class) = &unit.types[0] else {
+        panic!("expected class declaration");
+    };
+    let ClassMember::Method(method) = &class.members[0] else {
+        panic!("expected method declaration");
+    };
+    let statements = &method.body_ast.as_ref().unwrap().statements;
+
+    assert_eq!(statements.len(), 2);
+    let hugtak_lang::java::Statement::For(traditional) = &statements[0] else {
+        panic!("expected traditional for statement");
+    };
+    assert_eq!(
+        traditional.initializer.unwrap().as_str(source).trim(),
+        "int i = 0"
+    );
+    assert_eq!(traditional.condition.unwrap().as_str(source).trim(), "i < limit");
+    assert_eq!(traditional.update.unwrap().as_str(source).trim(), "i++");
+
+    let hugtak_lang::java::Statement::EnhancedFor(enhanced) = &statements[1] else {
+        panic!("expected enhanced for statement");
+    };
+    assert_eq!(
+        enhanced.variable.as_str(source).trim(),
+        "Item item"
+    );
+    assert_eq!(enhanced.iterable.as_str(source).trim(), "items");
+}
+
+#[test]
+fn structural_printer_distinguishes_for_loop_forms() {
+    let unit = parse("class Example { void run() { for (;;) tick(); for (Item item : items) visit(item); } }").unwrap();
+    let output = print_java_ast(&unit, JavaAstPrinterOptions::default());
+    assert!(output.contains("ForStatement"));
+    assert!(output.contains("EnhancedForStatement"));
+}

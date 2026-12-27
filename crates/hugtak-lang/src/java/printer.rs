@@ -10,7 +10,8 @@ use super::visitor::JavaVisitor;
 use super::{
     walk_annotation, walk_annotation_argument, walk_annotation_expression, walk_annotation_member,
     walk_annotation_value, walk_block_statement, walk_empty_statement,
-    walk_expression_statement, walk_if_statement, walk_while_statement,
+    walk_expression_statement, walk_for_statement, walk_enhanced_for_statement,
+    walk_if_statement, walk_while_statement,
     walk_do_while_statement, walk_local_variable_declaration,
     walk_statement, walk_variable_declarator, walk_class, walk_class_member, walk_constructor,
     walk_enum, walk_enum_constant, walk_field, walk_instance_initializer_block, walk_interface,
@@ -19,7 +20,8 @@ use super::{
     walk_static_initializer_block, walk_type_argument, walk_type_declaration, walk_type_header,
     walk_type_parameter, Annotation, AnnotationArgument, AnnotationDeclaration, AnnotationMember,
     AnnotationValue, BlockStatement, ClassDeclaration, ClassMember, CompilationUnit,
-    DoWhileStatement, EmptyStatement, ExpressionStatement, IfStatement,
+    DoWhileStatement, EmptyStatement, EnhancedForStatement, ExpressionStatement, ForStatement,
+    IfStatement,
     ConstructorDeclaration, EnumConstant, EnumDeclaration, FieldDeclaration, ImportDeclaration,
     InstanceInitializerBlock, InterfaceDeclaration, InterfaceMember, JavaType, LocalVariableDeclaration,
     MethodDeclaration,
@@ -328,6 +330,38 @@ impl JavaVisitor for Printer<'_> {
     fn visit_block_statement(&mut self, node: &BlockStatement) -> ControlFlow<()> {
         self.open("BlockStatement", Some(node.span));
         let _ = walk_block_statement(self, node);
+        self.close();
+        ControlFlow::Continue(())
+    }
+
+    fn visit_for_statement(&mut self, node: &ForStatement) -> ControlFlow<()> {
+        self.open(
+            &format!(
+                "ForStatement init={} condition={} update={}",
+                node.initializer.is_some(),
+                node.condition.is_some(),
+                node.update.is_some()
+            ),
+            Some(node.span),
+        );
+        let _ = walk_for_statement(self, node);
+        self.close();
+        ControlFlow::Continue(())
+    }
+
+    fn visit_enhanced_for_statement(
+        &mut self,
+        node: &EnhancedForStatement,
+    ) -> ControlFlow<()> {
+        self.open(
+            &format!(
+                "EnhancedForStatement variable={} iterable={}",
+                self.fragment(Some(node.variable)),
+                self.fragment(Some(node.iterable))
+            ),
+            Some(node.span),
+        );
+        let _ = walk_enhanced_for_statement(self, node);
         self.close();
         ControlFlow::Continue(())
     }
