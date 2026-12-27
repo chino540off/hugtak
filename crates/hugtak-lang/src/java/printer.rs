@@ -775,6 +775,16 @@ impl JavaVisitor for Printer<'_> {
             }
             AnnotationExpressionKind::ArrayAccess { .. } => "ArrayAccess".to_owned(),
             AnnotationExpressionKind::MethodInvocation { .. } => "MethodInvocation".to_owned(),
+            AnnotationExpressionKind::ObjectCreation { type_name, .. } => {
+                format!("ObjectCreation {type_name}")
+            }
+            AnnotationExpressionKind::ArrayCreation { type_name, .. } => {
+                format!("ArrayCreation {type_name}")
+            }
+            AnnotationExpressionKind::ArrayInitializer { .. } => "ArrayInitializer".to_owned(),
+            AnnotationExpressionKind::ConstructorInvocation { target, .. } => {
+                format!("ConstructorInvocation {target}")
+            }
         };
         self.open(&label, Some(node.span));
         let _ = walk_annotation_expression(self, node);

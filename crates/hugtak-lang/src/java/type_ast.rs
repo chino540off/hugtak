@@ -118,6 +118,22 @@ pub enum AnnotationExpressionKind {
         callee: Box<AnnotationExpression>,
         arguments: Vec<AnnotationExpression>,
     },
+    ObjectCreation {
+        type_name: String,
+        arguments: Vec<AnnotationExpression>,
+    },
+    ArrayCreation {
+        type_name: String,
+        dimensions: Vec<Option<AnnotationExpression>>,
+        initializer: Option<Box<AnnotationExpression>>,
+    },
+    ArrayInitializer {
+        values: Vec<AnnotationExpression>,
+    },
+    ConstructorInvocation {
+        target: String,
+        arguments: Vec<AnnotationExpression>,
+    },
 }
 
 /// Common header information shared by Java type declarations.

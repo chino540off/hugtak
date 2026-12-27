@@ -1704,11 +1704,22 @@ fn parse_expression_node(pair: Pair<Rule>) -> AnnotationExpression {
                             .find(|child| child.as_rule() == Rule::argument_list)
                             .map(|list| list.into_inner().map(parse_expression_node).collect())
                             .unwrap_or_default();
-                        AnnotationExpression {
-                            kind: AnnotationExpressionKind::MethodInvocation {
+                        let kind = match &expression.kind {
+                            AnnotationExpressionKind::Name(target)
+                                if target == "this" || target == "super" =>
+                            {
+                                AnnotationExpressionKind::ConstructorInvocation {
+                                    target: target.clone(),
+                                    arguments,
+                                }
+                            }
+                            _ => AnnotationExpressionKind::MethodInvocation {
                                 callee: Box::new(expression),
                                 arguments,
                             },
+                        };
+                        AnnotationExpression {
+                            kind,
                             span: node_span,
                         }
                     }
@@ -1724,6 +1735,8 @@ fn parse_expression_node(pair: Pair<Rule>) -> AnnotationExpression {
                     kind: AnnotationExpressionKind::Literal(child.as_str().trim().to_owned()),
                     span: expression_span(&child),
                 },
+                Rule::object_creation_expression => parse_object_creation(child),
+                Rule::array_creation_expression => parse_array_creation(child),
                 Rule::identifier => AnnotationExpression {
                     kind: AnnotationExpressionKind::Name(child.as_str().to_owned()),
                     span: expression_span(&child),
@@ -1775,6 +1788,80 @@ fn parse_expression_node(pair: Pair<Rule>) -> AnnotationExpression {
             }
         }
         _ => unreachable!("unsupported annotation expression grammar rule"),
+    }
+}
+
+fn parse_object_creation(pair: Pair<Rule>) -> AnnotationExpression {
+    let source_span = expression_span(&pair);
+    let mut type_name = String::new();
+    let mut arguments = Vec::new();
+    for child in pair.into_inner() {
+        match child.as_rule() {
+            Rule::type_name => type_name = child.as_str().trim().to_owned(),
+            Rule::argument_list => {
+                arguments = child.into_inner().map(parse_expression_node).collect();
+            }
+            _ => {}
+        }
+    }
+    AnnotationExpression {
+        kind: AnnotationExpressionKind::ObjectCreation {
+            type_name,
+            arguments,
+        },
+        span: source_span,
+    }
+}
+
+fn parse_array_creation(pair: Pair<Rule>) -> AnnotationExpression {
+    let source_span = expression_span(&pair);
+    let mut type_name = String::new();
+    let mut dimensions = Vec::new();
+    let mut initializer = None;
+    for child in pair.into_inner() {
+        match child.as_rule() {
+            Rule::array_base_type => type_name = child.as_str().trim().to_owned(),
+            Rule::array_creation_dimension => {
+                dimensions.push(
+                    child
+                        .into_inner()
+                        .next()
+                        .map(parse_expression_node),
+                );
+            }
+            Rule::array_initializer => {
+                initializer = Some(Box::new(parse_array_initializer(child)));
+            }
+            _ => {}
+        }
+    }
+    AnnotationExpression {
+        kind: AnnotationExpressionKind::ArrayCreation {
+            type_name,
+            dimensions,
+            initializer,
+        },
+        span: source_span,
+    }
+}
+
+fn parse_array_initializer(pair: Pair<Rule>) -> AnnotationExpression {
+    let source_span = expression_span(&pair);
+    let values = pair
+        .into_inner()
+        .filter(|child| child.as_rule() == Rule::array_initializer_item)
+        .map(|item| {
+            let child = item.into_inner().next().expect("array initializer item");
+            if child.as_rule() == Rule::array_initializer {
+                parse_array_initializer(child)
+            } else {
+                parse_expression_node(child)
+            }
+        })
+        .collect();
+    AnnotationExpression {
+        kind: AnnotationExpressionKind::ArrayInitializer { values },
+        span: source_span,
     }
 }
 

@@ -920,6 +920,28 @@ pub fn walk_annotation_expression<V: JavaVisitor>(
             }
             ControlFlow::Continue(())
         }
+        AnnotationExpressionKind::ObjectCreation { arguments, .. }
+        | AnnotationExpressionKind::ConstructorInvocation { arguments, .. } => {
+            for argument in arguments {
+                v.visit_annotation_expression(argument)?;
+            }
+            ControlFlow::Continue(())
+        }
+        AnnotationExpressionKind::ArrayCreation { dimensions, initializer, .. } => {
+            for dimension in dimensions.iter().flatten() {
+                v.visit_annotation_expression(dimension)?;
+            }
+            if let Some(initializer) = initializer {
+                v.visit_annotation_expression(initializer)?;
+            }
+            ControlFlow::Continue(())
+        }
+        AnnotationExpressionKind::ArrayInitializer { values } => {
+            for value in values {
+                v.visit_annotation_expression(value)?;
+            }
+            ControlFlow::Continue(())
+        }
         AnnotationExpressionKind::Literal(_) | AnnotationExpressionKind::Name(_) => {
             ControlFlow::Continue(())
         }

@@ -189,3 +189,61 @@ fn parses_method_invocations_and_nested_arguments() {
     assert_eq!(arguments[1].span.as_str(source), "2");
     assert!(matches!(callee.kind, ExpressionKind::FieldAccess { .. }));
 }
+
+#[test]
+fn parses_object_creation_and_constructor_invocation_forms() {
+    let source = "new Widget(item, 3)";
+    let expression = parse_expression(source).unwrap();
+    let ExpressionKind::ObjectCreation {
+        type_name,
+        arguments,
+    } = expression.kind
+    else {
+        panic!("expected object creation");
+    };
+    assert_eq!(type_name, "Widget");
+    assert_eq!(arguments.len(), 2);
+
+    let source = "this(item)";
+    let expression = parse_expression(source).unwrap();
+    let ExpressionKind::ConstructorInvocation { target, arguments } = expression.kind else {
+        panic!("expected constructor invocation");
+    };
+    assert_eq!(target, "this");
+    assert_eq!(arguments.len(), 1);
+}
+
+#[test]
+fn parses_array_creation_and_nested_initializers() {
+    let source = "new int[3]";
+    let expression = parse_expression(source).unwrap();
+    let ExpressionKind::ArrayCreation {
+        type_name,
+        dimensions,
+        initializer,
+    } = expression.kind
+    else {
+        panic!("expected array creation");
+    };
+    assert_eq!(type_name, "int");
+    assert_eq!(dimensions.len(), 1);
+    assert!(dimensions[0].is_some());
+    assert!(initializer.is_none());
+
+    let source = "new int[] {1, 2}";
+    let expression = parse_expression(source).unwrap();
+    let ExpressionKind::ArrayCreation {
+        dimensions,
+        initializer,
+        ..
+    } = expression.kind
+    else {
+        panic!("expected array creation");
+    };
+    assert_eq!(dimensions.len(), 1);
+    assert!(dimensions[0].is_none());
+    assert!(matches!(
+        initializer.map(|value| value.kind),
+        Some(ExpressionKind::ArrayInitializer { .. })
+    ));
+}
