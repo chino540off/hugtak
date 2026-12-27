@@ -788,6 +788,7 @@ fn parse_block(pair: Pair<Rule>) -> BlockStatement {
             | Rule::return_statement
             | Rule::throw_statement
             | Rule::assert_statement
+            | Rule::try_with_resources_statement
             | Rule::try_statement
             | Rule::empty_statement
             | Rule::expression_statement => statements.push(parse_statement(child)),
@@ -830,18 +831,28 @@ fn parse_statement(pair: Pair<Rule>) -> Statement {
         Rule::return_statement => Statement::Return(parse_return_statement(pair)),
         Rule::throw_statement => Statement::Throw(parse_throw_statement(pair)),
         Rule::assert_statement => Statement::Assert(parse_assert_statement(pair)),
-        Rule::try_statement => Statement::Try(parse_try_statement(pair)),
+        Rule::try_statement | Rule::try_with_resources_statement => {
+            Statement::Try(parse_try_statement(pair))
+        }
         _ => unreachable!("only supported statement rules are passed here"),
     }
 }
 
 fn parse_try_statement(pair: Pair<Rule>) -> TryStatement {
     let source_span = span(&pair);
+    let mut resources = Vec::new();
     let mut body = None;
     let mut catches = Vec::new();
     let mut finally_block = None;
     for child in pair.into_inner() {
         match child.as_rule() {
+            Rule::resource_list => {
+                resources = child
+                    .into_inner()
+                    .filter(|part| part.as_rule() == Rule::resource)
+                    .map(|part| span(&part))
+                    .collect();
+            }
             Rule::block if body.is_none() => body = Some(parse_block(child)),
             Rule::catch_clause => {
                 let catch_span = span(&child);
@@ -870,6 +881,7 @@ fn parse_try_statement(pair: Pair<Rule>) -> TryStatement {
         }
     }
     TryStatement {
+        resources,
         body: body.expect("try statement has a body"),
         catches,
         finally_block,
@@ -946,6 +958,7 @@ fn parse_labeled_statement(pair: Pair<Rule>) -> LabeledStatement {
             | Rule::return_statement
             | Rule::throw_statement
             | Rule::assert_statement
+            | Rule::try_with_resources_statement
             | Rule::try_statement
             | Rule::empty_statement
             | Rule::expression_statement => statement = Some(Box::new(parse_statement(child))),
@@ -988,6 +1001,7 @@ fn parse_for_statement(pair: Pair<Rule>) -> ForStatement {
             | Rule::return_statement
             | Rule::throw_statement
             | Rule::assert_statement
+            | Rule::try_with_resources_statement
             | Rule::try_statement
             | Rule::empty_statement
             | Rule::expression_statement => body = Some(Box::new(parse_statement(child))),
@@ -1024,6 +1038,7 @@ fn parse_enhanced_for_statement(pair: Pair<Rule>) -> EnhancedForStatement {
             | Rule::return_statement
             | Rule::throw_statement
             | Rule::assert_statement
+            | Rule::try_with_resources_statement
             | Rule::try_statement
             | Rule::empty_statement
             | Rule::expression_statement => body = Some(Box::new(parse_statement(child))),
@@ -1057,6 +1072,7 @@ fn parse_while_statement(pair: Pair<Rule>) -> WhileStatement {
             | Rule::return_statement
             | Rule::throw_statement
             | Rule::assert_statement
+            | Rule::try_with_resources_statement
             | Rule::try_statement
             | Rule::empty_statement
             | Rule::expression_statement => body = Some(Box::new(parse_statement(child))),
@@ -1089,6 +1105,7 @@ fn parse_do_while_statement(pair: Pair<Rule>) -> DoWhileStatement {
             | Rule::return_statement
             | Rule::throw_statement
             | Rule::assert_statement
+            | Rule::try_with_resources_statement
             | Rule::try_statement
             | Rule::empty_statement
             | Rule::expression_statement => body = Some(Box::new(parse_statement(child))),
@@ -1121,6 +1138,7 @@ fn parse_if_statement(pair: Pair<Rule>) -> IfStatement {
             | Rule::return_statement
             | Rule::throw_statement
             | Rule::assert_statement
+            | Rule::try_with_resources_statement
             | Rule::try_statement
             | Rule::empty_statement
             | Rule::expression_statement => branches.push(Box::new(parse_statement(child))),

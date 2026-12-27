@@ -151,6 +151,7 @@ pub enum Statement {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TryStatement {
+    pub resources: Vec<SourceSpan>,
     pub body: BlockStatement,
     pub catches: Vec<CatchClause>,
     pub finally_block: Option<BlockStatement>,

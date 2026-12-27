@@ -452,3 +452,39 @@ fn structural_printer_includes_try_catch_finally_nodes() {
     assert!(output.contains("TryStatement"));
     assert!(output.contains("CatchClause"));
 }
+
+#[test]
+fn parses_try_with_multiple_resources() {
+    let source = "class Example { void run() { try (InputStream first = open(); Reader second = reader();) { work(); } catch (IOException error) { recover(); } finally { cleanup(); } } }";
+    let unit = parse(source).unwrap();
+    let hugtak_lang::java::TypeDeclaration::Class(class) = &unit.types[0] else {
+        panic!("expected class declaration");
+    };
+    let ClassMember::Method(method) = &class.members[0] else {
+        panic!("expected method declaration");
+    };
+    let hugtak_lang::java::Statement::Try(statement) =
+        &method.body_ast.as_ref().unwrap().statements[0]
+    else {
+        panic!("expected try statement");
+    };
+
+    assert_eq!(statement.resources.len(), 2);
+    assert_eq!(
+        statement.resources[0].as_str(source).trim(),
+        "InputStream first = open()"
+    );
+    assert_eq!(
+        statement.resources[1].as_str(source).trim(),
+        "Reader second = reader()"
+    );
+    assert_eq!(statement.catches.len(), 1);
+    assert!(statement.finally_block.is_some());
+}
+
+#[test]
+fn structural_printer_includes_try_resources() {
+    let unit = parse("class Example { void run() { try (var resource = open()) { work(); } } }").unwrap();
+    let output = print_java_ast(&unit, JavaAstPrinterOptions::default());
+    assert!(output.contains("TryStatement resources="));
+}

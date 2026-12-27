@@ -339,7 +339,16 @@ impl JavaVisitor for Printer<'_> {
     }
 
     fn visit_try_statement(&mut self, node: &TryStatement) -> ControlFlow<()> {
-        self.open("TryStatement", Some(node.span));
+        let resources = node
+            .resources
+            .iter()
+            .map(|resource| self.fragment(Some(*resource)))
+            .collect::<Vec<_>>()
+            .join(", ");
+        self.open(
+            &format!("TryStatement resources=[{resources}]"),
+            Some(node.span),
+        );
         let _ = walk_try_statement(self, node);
         self.close();
         ControlFlow::Continue(())
