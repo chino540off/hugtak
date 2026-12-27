@@ -4,8 +4,8 @@ use std::ops::ControlFlow;
 
 use hugtak_lang::java::{
     parse, print_java_ast, walk_block_statement, walk_compilation_unit, walk_statement,
-    BlockStatement, ClassMember,
-    JavaAstPrinterOptions, JavaVisitor, LocalVariableDeclaration, Statement,
+    BlockStatement, ClassMember, JavaAstPrinterOptions, JavaVisitor, LocalVariableDeclaration,
+    Statement,
 };
 
 #[test]
@@ -108,7 +108,11 @@ fn parses_local_variable_declarations_and_multiple_declarators() {
     assert_eq!(declaration.type_name, "int");
     assert_eq!(declaration.modifiers, [hugtak_lang::java::Modifier::Final]);
     assert_eq!(
-        declaration.declarators.iter().map(|value| value.name.as_str()).collect::<Vec<_>>(),
+        declaration
+            .declarators
+            .iter()
+            .map(|value| value.name.as_str())
+            .collect::<Vec<_>>(),
         ["first", "second"]
     );
     assert_eq!(
@@ -160,7 +164,10 @@ fn visitor_traverses_local_variables_in_source_order() {
         walk_compilation_unit(&mut visitor, &unit),
         ControlFlow::Continue(())
     );
-    assert_eq!(visitor.0, ["declaration:int", "variable:first", "variable:second"]);
+    assert_eq!(
+        visitor.0,
+        ["declaration:int", "variable:first", "variable:second"]
+    );
 }
 
 #[test]
@@ -210,7 +217,10 @@ fn parses_expression_and_empty_statements_in_source_order() {
         panic!("expected expression statement");
     };
     assert_eq!(first.expression.as_str(source).trim(), "call()");
-    assert!(matches!(statements[1], hugtak_lang::java::Statement::Empty(_)));
+    assert!(matches!(
+        statements[1],
+        hugtak_lang::java::Statement::Empty(_)
+    ));
     let hugtak_lang::java::Statement::Expression(last) = &statements[2] else {
         panic!("expected expression statement");
     };
@@ -257,7 +267,8 @@ fn parses_if_else_statements_and_nested_condition_delimiters() {
 
 #[test]
 fn structural_printer_includes_if_else_nodes() {
-    let unit = parse("class Example { void run() { if (ready) call(); else callAgain(); } }").unwrap();
+    let unit =
+        parse("class Example { void run() { if (ready) call(); else callAgain(); } }").unwrap();
     let output = print_java_ast(&unit, JavaAstPrinterOptions::default());
     assert!(output.contains("IfStatement"));
 }
@@ -278,7 +289,10 @@ fn parses_while_and_do_while_loops() {
     let hugtak_lang::java::Statement::While(while_loop) = &statements[0] else {
         panic!("expected while statement");
     };
-    assert_eq!(while_loop.condition.as_str(source).trim(), "ready && check()");
+    assert_eq!(
+        while_loop.condition.as_str(source).trim(),
+        "ready && check()"
+    );
     let hugtak_lang::java::Statement::DoWhile(do_loop) = &statements[1] else {
         panic!("expected do-while statement");
     };
@@ -291,7 +305,9 @@ fn parses_while_and_do_while_loops() {
 
 #[test]
 fn structural_printer_distinguishes_while_loop_forms() {
-    let unit = parse("class Example { void run() { while (ready) tick(); do tick(); while (again); } }").unwrap();
+    let unit =
+        parse("class Example { void run() { while (ready) tick(); do tick(); while (again); } }")
+            .unwrap();
     let output = print_java_ast(&unit, JavaAstPrinterOptions::default());
     assert!(output.contains("WhileStatement"));
     assert!(output.contains("DoWhileStatement"));
@@ -317,22 +333,25 @@ fn parses_traditional_and_enhanced_for_loops() {
         traditional.initializer.unwrap().as_str(source).trim(),
         "int i = 0"
     );
-    assert_eq!(traditional.condition.unwrap().as_str(source).trim(), "i < limit");
+    assert_eq!(
+        traditional.condition.unwrap().as_str(source).trim(),
+        "i < limit"
+    );
     assert_eq!(traditional.update.unwrap().as_str(source).trim(), "i++");
 
     let hugtak_lang::java::Statement::EnhancedFor(enhanced) = &statements[1] else {
         panic!("expected enhanced for statement");
     };
-    assert_eq!(
-        enhanced.variable.as_str(source).trim(),
-        "Item item"
-    );
+    assert_eq!(enhanced.variable.as_str(source).trim(), "Item item");
     assert_eq!(enhanced.iterable.as_str(source).trim(), "items");
 }
 
 #[test]
 fn structural_printer_distinguishes_for_loop_forms() {
-    let unit = parse("class Example { void run() { for (;;) tick(); for (Item item : items) visit(item); } }").unwrap();
+    let unit = parse(
+        "class Example { void run() { for (;;) tick(); for (Item item : items) visit(item); } }",
+    )
+    .unwrap();
     let output = print_java_ast(&unit, JavaAstPrinterOptions::default());
     assert!(output.contains("ForStatement"));
     assert!(output.contains("EnhancedForStatement"));
@@ -363,7 +382,9 @@ fn parses_labeled_break_and_continue_statements() {
     let hugtak_lang::java::Statement::If(if_statement) = &block.statements[0] else {
         panic!("expected if statement");
     };
-    let hugtak_lang::java::Statement::Continue(continue_statement) = if_statement.then_branch.as_ref() else {
+    let hugtak_lang::java::Statement::Continue(continue_statement) =
+        if_statement.then_branch.as_ref()
+    else {
         panic!("expected continue statement");
     };
     assert_eq!(continue_statement.label.as_deref(), Some("outer"));
@@ -401,20 +422,30 @@ fn parses_return_throw_and_assert_statements() {
     let hugtak_lang::java::Statement::Return(value_return) = &statements[1] else {
         panic!("expected return statement");
     };
-    assert_eq!(value_return.expression.unwrap().as_str(source).trim(), "value");
+    assert_eq!(
+        value_return.expression.unwrap().as_str(source).trim(),
+        "value"
+    );
     let hugtak_lang::java::Statement::Throw(throw_statement) = &statements[2] else {
         panic!("expected throw statement");
     };
-    assert_eq!(throw_statement.expression.as_str(source).trim(), "new Error()");
+    assert_eq!(
+        throw_statement.expression.as_str(source).trim(),
+        "new Error()"
+    );
     let hugtak_lang::java::Statement::Assert(assert_statement) = &statements[3] else {
         panic!("expected assert statement");
     };
-    assert_eq!(assert_statement.expression.as_str(source).trim(), "valid : message");
+    assert_eq!(
+        assert_statement.expression.as_str(source).trim(),
+        "valid : message"
+    );
 }
 
 #[test]
 fn structural_printer_includes_return_throw_and_assert_statements() {
-    let unit = parse("class Example { void run() { return; throw problem; assert valid; } }").unwrap();
+    let unit =
+        parse("class Example { void run() { return; throw problem; assert valid; } }").unwrap();
     let output = print_java_ast(&unit, JavaAstPrinterOptions::default());
     assert!(output.contains("ReturnStatement"));
     assert!(output.contains("ThrowStatement"));
@@ -486,7 +517,8 @@ fn parses_try_with_multiple_resources() {
 
 #[test]
 fn structural_printer_includes_try_resources() {
-    let unit = parse("class Example { void run() { try (var resource = open()) { work(); } } }").unwrap();
+    let unit =
+        parse("class Example { void run() { try (var resource = open()) { work(); } } }").unwrap();
     let output = print_java_ast(&unit, JavaAstPrinterOptions::default());
     assert!(output.contains("TryStatement resources="));
 }
@@ -545,7 +577,10 @@ fn parses_switch_statement_colon_groups_and_arrow_rules() {
 
 #[test]
 fn structural_printer_includes_switch_cases_and_labels() {
-    let unit = parse("class Example { void run() { switch (value) { case 1: work(); default -> done(); } } }").unwrap();
+    let unit = parse(
+        "class Example { void run() { switch (value) { case 1: work(); default -> done(); } } }",
+    )
+    .unwrap();
     let output = print_java_ast(&unit, JavaAstPrinterOptions::default());
     assert!(output.contains("SwitchStatement"));
     assert!(output.contains("SwitchCase"));

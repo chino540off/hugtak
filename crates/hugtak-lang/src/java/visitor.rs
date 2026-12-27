@@ -8,18 +8,16 @@ use std::ops::ControlFlow;
 
 use super::{
     Annotation, AnnotationArgument, AnnotationDeclaration, AnnotationExpression, AnnotationMember,
-    AnnotationValue, BlockStatement, ClassDeclaration, ClassMember, CompilationUnit,
-    DoWhileStatement, EmptyStatement, EnhancedForStatement, ExpressionStatement, ForStatement,
-    AssertStatement, CatchClause, IfStatement, JumpStatement, LabeledStatement,
-    LocalVariableDeclaration, ReturnStatement, ThrowStatement, SynchronizedStatement,
-    SwitchCase, SwitchLabel, SwitchStatement, TryStatement,
-    WhileStatement,
-    VariableDeclarator,
-    ConstructorDeclaration, EnumConstant, EnumDeclaration, FieldDeclaration, ImportDeclaration,
-    InstanceInitializerBlock, InterfaceDeclaration, InterfaceMember, JavaType, MethodDeclaration,
-    ModuleDeclaration, ModuleDirective, PackageDeclaration, Parameter, ReceiverParameter,
-    RecordComponent, RecordDeclaration, Statement, StaticInitializerBlock, TypeArgument,
-    TypeDeclaration, TypeHeader, TypeParameter,
+    AnnotationValue, AssertStatement, BlockStatement, CatchClause, ClassDeclaration, ClassMember,
+    CompilationUnit, ConstructorDeclaration, DoWhileStatement, EmptyStatement,
+    EnhancedForStatement, EnumConstant, EnumDeclaration, ExpressionStatement, FieldDeclaration,
+    ForStatement, IfStatement, ImportDeclaration, InstanceInitializerBlock, InterfaceDeclaration,
+    InterfaceMember, JavaType, JumpStatement, LabeledStatement, LocalVariableDeclaration,
+    MethodDeclaration, ModuleDeclaration, ModuleDirective, PackageDeclaration, Parameter,
+    ReceiverParameter, RecordComponent, RecordDeclaration, ReturnStatement, Statement,
+    StaticInitializerBlock, SwitchCase, SwitchLabel, SwitchStatement, SynchronizedStatement,
+    ThrowStatement, TryStatement, TypeArgument, TypeDeclaration, TypeHeader, TypeParameter,
+    VariableDeclarator, WhileStatement,
 };
 
 /// Visits nodes in a Java AST.
@@ -232,10 +230,7 @@ pub trait JavaVisitor {
         walk_jump_statement(self, node)
     }
 
-    fn visit_labeled_statement(
-        &mut self,
-        node: &LabeledStatement,
-    ) -> ControlFlow<Self::Break>
+    fn visit_labeled_statement(&mut self, node: &LabeledStatement) -> ControlFlow<Self::Break>
     where
         Self: Sized,
     {
@@ -266,10 +261,7 @@ pub trait JavaVisitor {
         walk_while_statement(self, node)
     }
 
-    fn visit_do_while_statement(
-        &mut self,
-        node: &DoWhileStatement,
-    ) -> ControlFlow<Self::Break>
+    fn visit_do_while_statement(&mut self, node: &DoWhileStatement) -> ControlFlow<Self::Break>
     where
         Self: Sized,
     {
@@ -290,10 +282,7 @@ pub trait JavaVisitor {
         walk_empty_statement(self, node)
     }
 
-    fn visit_expression_statement(
-        &mut self,
-        node: &ExpressionStatement,
-    ) -> ControlFlow<Self::Break>
+    fn visit_expression_statement(&mut self, node: &ExpressionStatement) -> ControlFlow<Self::Break>
     where
         Self: Sized,
     {
@@ -310,10 +299,7 @@ pub trait JavaVisitor {
         walk_local_variable_declaration(self, node)
     }
 
-    fn visit_variable_declarator(
-        &mut self,
-        node: &VariableDeclarator,
-    ) -> ControlFlow<Self::Break>
+    fn visit_variable_declarator(&mut self, node: &VariableDeclarator) -> ControlFlow<Self::Break>
     where
         Self: Sized,
     {
@@ -619,9 +605,7 @@ pub fn walk_block_statement<V: JavaVisitor>(
 pub fn walk_statement<V: JavaVisitor>(v: &mut V, n: &Statement) -> ControlFlow<V::Break> {
     match n {
         Statement::Block(value) => v.visit_block_statement(value),
-        Statement::LocalVariableDeclaration(value) => {
-            v.visit_local_variable_declaration(value)
-        }
+        Statement::LocalVariableDeclaration(value) => v.visit_local_variable_declaration(value),
         Statement::Empty(value) => v.visit_empty_statement(value),
         Statement::Expression(value) => v.visit_expression_statement(value),
         Statement::If(value) => v.visit_if_statement(value),
@@ -651,10 +635,7 @@ pub fn walk_switch_statement<V: JavaVisitor>(
     ControlFlow::Continue(())
 }
 
-pub fn walk_switch_case<V: JavaVisitor>(
-    v: &mut V,
-    n: &SwitchCase,
-) -> ControlFlow<V::Break> {
+pub fn walk_switch_case<V: JavaVisitor>(v: &mut V, n: &SwitchCase) -> ControlFlow<V::Break> {
     for label in &n.labels {
         v.visit_switch_label(label)?;
     }
@@ -664,10 +645,7 @@ pub fn walk_switch_case<V: JavaVisitor>(
     ControlFlow::Continue(())
 }
 
-pub fn walk_switch_label<V: JavaVisitor>(
-    _v: &mut V,
-    _n: &SwitchLabel,
-) -> ControlFlow<V::Break> {
+pub fn walk_switch_label<V: JavaVisitor>(_v: &mut V, _n: &SwitchLabel) -> ControlFlow<V::Break> {
     ControlFlow::Continue(())
 }
 
@@ -678,10 +656,7 @@ pub fn walk_synchronized_statement<V: JavaVisitor>(
     v.visit_block_statement(&n.body)
 }
 
-pub fn walk_try_statement<V: JavaVisitor>(
-    v: &mut V,
-    n: &TryStatement,
-) -> ControlFlow<V::Break> {
+pub fn walk_try_statement<V: JavaVisitor>(v: &mut V, n: &TryStatement) -> ControlFlow<V::Break> {
     v.visit_block_statement(&n.body)?;
     for catch_clause in &n.catches {
         v.visit_catch_clause(catch_clause)?;
@@ -692,10 +667,7 @@ pub fn walk_try_statement<V: JavaVisitor>(
     ControlFlow::Continue(())
 }
 
-pub fn walk_catch_clause<V: JavaVisitor>(
-    v: &mut V,
-    n: &CatchClause,
-) -> ControlFlow<V::Break> {
+pub fn walk_catch_clause<V: JavaVisitor>(v: &mut V, n: &CatchClause) -> ControlFlow<V::Break> {
     v.visit_block_statement(&n.body)
 }
 
@@ -734,10 +706,7 @@ pub fn walk_labeled_statement<V: JavaVisitor>(
     v.visit_statement(&n.statement)
 }
 
-pub fn walk_for_statement<V: JavaVisitor>(
-    v: &mut V,
-    n: &ForStatement,
-) -> ControlFlow<V::Break> {
+pub fn walk_for_statement<V: JavaVisitor>(v: &mut V, n: &ForStatement) -> ControlFlow<V::Break> {
     v.visit_statement(&n.body)
 }
 
@@ -762,10 +731,7 @@ pub fn walk_do_while_statement<V: JavaVisitor>(
     v.visit_statement(&n.body)
 }
 
-pub fn walk_if_statement<V: JavaVisitor>(
-    v: &mut V,
-    n: &IfStatement,
-) -> ControlFlow<V::Break> {
+pub fn walk_if_statement<V: JavaVisitor>(v: &mut V, n: &IfStatement) -> ControlFlow<V::Break> {
     v.visit_statement(&n.then_branch)?;
     if let Some(branch) = &n.else_branch {
         v.visit_statement(branch)?;

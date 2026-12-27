@@ -836,9 +836,7 @@ fn parse_statement(pair: Pair<Rule>) -> Statement {
         Rule::try_statement | Rule::try_with_resources_statement => {
             Statement::Try(parse_try_statement(pair))
         }
-        Rule::synchronized_statement => {
-            Statement::Synchronized(parse_synchronized_statement(pair))
-        }
+        Rule::synchronized_statement => Statement::Synchronized(parse_synchronized_statement(pair)),
         Rule::switch_statement => Statement::Switch(parse_switch_statement(pair)),
         _ => unreachable!("only supported statement rules are passed here"),
     }
