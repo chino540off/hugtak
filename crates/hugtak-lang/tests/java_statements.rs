@@ -760,3 +760,27 @@ fn parses_local_variable_declaration_in_for_initializer() {
     assert_eq!(declaration.declarators[0].name, "i");
     assert!(declaration.declarators[0].initializer_ast.is_some());
 }
+
+#[test]
+fn parses_typed_expressions_in_switch_statement_labels() {
+    let unit = parse(
+        "class Example { void run(int value) { switch (value) { case value + 1 -> work(); default -> work(); } } }",
+    )
+    .unwrap();
+    let TypeDeclaration::Class(class) = &unit.types[0] else {
+        panic!("expected class");
+    };
+    let ClassMember::Method(method) = &class.members[0] else {
+        panic!("expected method");
+    };
+    let Statement::Switch(switch) = &method.body_ast.as_ref().unwrap().statements[0] else {
+        panic!("expected switch statement");
+    };
+    assert!(matches!(
+        switch.cases[0].labels[0]
+            .expression_ast
+            .as_ref()
+            .map(|expression| &expression.kind),
+        Some(ExpressionKind::Binary { .. })
+    ));
+}

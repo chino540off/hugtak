@@ -388,3 +388,25 @@ fn generic_expression_visitor_traverses_nested_expressions_once() {
         ["binary", "name", "binary", "name", "name"]
     );
 }
+
+#[test]
+fn parses_typed_yield_expressions_in_switch_expression_blocks() {
+    let source = r#"switch (value) { case 1 -> { yield value + 1; } default -> { yield 0; } }"#;
+    let expression = parse_expression(source).unwrap();
+    let ExpressionKind::Switch(switch) = expression.kind else {
+        panic!("expected switch expression");
+    };
+    let hugtak_lang::java::SwitchExpressionBody::Block(block) = &switch.cases[0].body else {
+        panic!("expected switch block arm");
+    };
+    let hugtak_lang::java::Statement::Yield(yield_statement) = &block.statements[0] else {
+        panic!("expected yield statement");
+    };
+    assert!(matches!(
+        yield_statement
+            .expression_ast
+            .as_ref()
+            .map(|expression| &expression.kind),
+        Some(ExpressionKind::Binary { .. })
+    ));
+}
