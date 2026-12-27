@@ -4,7 +4,7 @@ use std::ops::ControlFlow;
 
 use hugtak_lang::java::{
     parse, print_java_ast, walk_compilation_unit, BlockStatement, ClassMember,
-    JavaAstPrinterOptions, JavaVisitor, Statement,
+    JavaAstPrinterOptions, JavaVisitor, LocalVariableDeclaration, Statement,
 };
 
 #[test]
@@ -86,4 +86,86 @@ fn structural_printer_includes_block_nodes_and_spans() {
     );
     assert_eq!(output.matches("BlockStatement").count(), 2);
     assert!(output.contains("BlockStatement @"));
+}
+
+#[test]
+fn parses_local_variable_declarations_and_multiple_declarators() {
+    let source = "class Example { void run() { final int first = call(1, 2), second = new int[] { 3, 4 }; } }";
+    let unit = parse(source).unwrap();
+    let hugtak_lang::java::TypeDeclaration::Class(class) = &unit.types[0] else {
+        panic!("expected class declaration");
+    };
+    let ClassMember::Method(method) = &class.members[0] else {
+        panic!("expected method declaration");
+    };
+    let body = method.body_ast.as_ref().unwrap();
+    let Statement::LocalVariableDeclaration(declaration) = &body.statements[0] else {
+        panic!("expected local variable declaration");
+    };
+
+    assert_eq!(declaration.type_name, "int");
+    assert_eq!(declaration.modifiers, [hugtak_lang::java::Modifier::Final]);
+    assert_eq!(
+        declaration.declarators.iter().map(|value| value.name.as_str()).collect::<Vec<_>>(),
+        ["first", "second"]
+    );
+    assert_eq!(
+        declaration.declarators[0]
+            .initializer
+            .unwrap()
+            .as_str(source)
+            .trim(),
+        "call(1, 2)"
+    );
+    assert_eq!(
+        declaration.declarators[1]
+            .initializer
+            .unwrap()
+            .as_str(source)
+            .trim(),
+        "new int[] { 3, 4 }"
+    );
+}
+
+#[derive(Default)]
+struct LocalVariableRecorder(Vec<String>);
+
+impl JavaVisitor for LocalVariableRecorder {
+    type Break = ();
+
+    fn visit_local_variable_declaration(
+        &mut self,
+        node: &LocalVariableDeclaration,
+    ) -> ControlFlow<()> {
+        self.0.push(format!("declaration:{}", node.type_name));
+        hugtak_lang::java::walk_local_variable_declaration(self, node)
+    }
+
+    fn visit_variable_declarator(
+        &mut self,
+        node: &hugtak_lang::java::VariableDeclarator,
+    ) -> ControlFlow<()> {
+        self.0.push(format!("variable:{}", node.name));
+        ControlFlow::Continue(())
+    }
+}
+
+#[test]
+fn visitor_traverses_local_variables_in_source_order() {
+    let unit = parse("class Example { void run() { int first, second; } }").unwrap();
+    let mut visitor = LocalVariableRecorder::default();
+    assert_eq!(
+        walk_compilation_unit(&mut visitor, &unit),
+        ControlFlow::Continue(())
+    );
+    assert_eq!(visitor.0, ["declaration:int", "variable:first", "variable:second"]);
+}
+
+#[test]
+fn structural_printer_includes_local_variable_declarators() {
+    let unit = parse("class Example { void run() { int first = 1, second = 2; } }").unwrap();
+    let output = print_java_ast(&unit, JavaAstPrinterOptions::default());
+    assert!(output.contains("LocalVariableDeclaration type=int"));
+    assert!(output.contains("VariableDeclarator first"));
+    assert!(output.contains("VariableDeclarator second"));
 }

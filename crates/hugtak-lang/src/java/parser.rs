@@ -772,13 +772,76 @@ fn parse_member(pair: Pair<Rule>) -> Option<Vec<ClassMember>> {
 
 fn parse_block(pair: Pair<Rule>) -> BlockStatement {
     let source_span = span(&pair);
-    let statements = pair
-        .into_inner()
-        .filter(|child| child.as_rule() == Rule::block)
-        .map(|child| Statement::Block(parse_block(child)))
-        .collect();
+    let mut statements = Vec::new();
+    for child in pair.into_inner() {
+        match child.as_rule() {
+            Rule::block => statements.push(Statement::Block(parse_block(child))),
+            Rule::local_variable_declaration => {
+                statements.push(Statement::LocalVariableDeclaration(
+                    parse_local_variable_declaration(child),
+                ));
+            }
+            _ => {}
+        }
+    }
     BlockStatement {
         statements,
+        span: source_span,
+    }
+}
+
+fn parse_local_variable_declaration(pair: Pair<Rule>) -> LocalVariableDeclaration {
+    let source_span = span(&pair);
+    let mut type_name = String::new();
+    let mut ty = None;
+    let mut annotations = Vec::new();
+    let mut modifiers = Vec::new();
+    let mut declarators = Vec::new();
+
+    for child in pair.into_inner() {
+        match child.as_rule() {
+            Rule::variable_modifiers => {
+                for modifier in child.into_inner() {
+                    match modifier.as_rule() {
+                        Rule::annotation => annotations.push(parse_annotation(modifier)),
+                        Rule::parameter_modifier if modifier.as_str() == "final" => {
+                            modifiers.push(Modifier::Final);
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            Rule::type_name => {
+                type_name = child.as_str().trim().to_owned();
+                ty = Some(parse_java_type(child));
+            }
+            Rule::local_variable_declarator => {
+                let declarator_span = span(&child);
+                let mut name = String::new();
+                let mut initializer = None;
+                for part in child.into_inner() {
+                    match part.as_rule() {
+                        Rule::identifier => name = part.as_str().to_owned(),
+                        Rule::field_initializer => initializer = Some(span(&part)),
+                        _ => {}
+                    }
+                }
+                declarators.push(VariableDeclarator {
+                    name,
+                    initializer,
+                    span: declarator_span,
+                });
+            }
+            _ => {}
+        }
+    }
+
+    LocalVariableDeclaration {
+        type_name,
+        ty: ty.expect("local variable declaration has a type"),
+        annotations,
+        modifiers,
+        declarators,
         span: source_span,
     }
 }

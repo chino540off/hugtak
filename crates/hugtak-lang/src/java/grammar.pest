@@ -56,7 +56,12 @@ constructor_decl = { type_parameters? ~ identifier ~ formal_parameters ~ ("throw
 method_decl = { type_parameters? ~ type_name ~ identifier ~ formal_parameters ~ (("throws" ~ type_list)? ~ (block | ";")) }
 field_decl = { type_name ~ variable_declarator ~ ("," ~ variable_declarator)* ~ ";" }
 variable_declarator = { identifier ~ (("[" ~ "]")* ~ ("=" ~ field_initializer)?) }
-field_initializer = { (!("," | ";") ~ ANY)+ }
+field_initializer = { field_initializer_item+ }
+field_initializer_item = _{ string_literal | char_literal | field_initializer_parentheses | field_initializer_brackets | field_initializer_braces | !("," | ";" | ")" | "]" | "}") ~ ANY }
+field_initializer_parentheses = { "(" ~ field_initializer_nested_item* ~ ")" }
+field_initializer_brackets = { "[" ~ field_initializer_nested_item* ~ "]" }
+field_initializer_braces = { "{" ~ field_initializer_nested_item* ~ "}" }
+field_initializer_nested_item = _{ string_literal | char_literal | field_initializer_parentheses | field_initializer_brackets | field_initializer_braces | !(")" | "]" | "}") ~ ANY }
 
 formal_parameters = { "(" ~ (receiver_parameter ~ ("," ~ parameter_list)? | parameter_list)? ~ ")" }
 parameter_list = { (formal_parameter ~ ",")* ~ (varargs_parameter | formal_parameter) }
@@ -114,7 +119,9 @@ conditional_question = { "?" }
 conditional_colon = { ":" }
 
 block = { "{" ~ block_item* ~ "}" }
-block_item = _{ block | string_literal | char_literal | line_comment | block_comment | (!("{" | "}") ~ ANY) }
+block_item = _{ block | local_variable_declaration | string_literal | char_literal | line_comment | block_comment | (!("{" | "}") ~ ANY) }
+local_variable_declaration = { variable_modifiers ~ type_name ~ local_variable_declarator ~ ("," ~ local_variable_declarator)* ~ ";" }
+local_variable_declarator = { identifier ~ ("=" ~ field_initializer)? }
 string_literal = _{ "\"" ~ ("\\" ~ ANY | !("\"" | "\r" | "
 ") ~ ANY)* ~ "\"" }
 char_literal = _{ "'" ~ ("\\" ~ ANY | !("'" | "\r" | "

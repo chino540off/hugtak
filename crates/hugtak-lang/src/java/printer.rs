@@ -9,7 +9,8 @@ use std::ops::ControlFlow;
 use super::visitor::JavaVisitor;
 use super::{
     walk_annotation, walk_annotation_argument, walk_annotation_expression, walk_annotation_member,
-    walk_annotation_value, walk_block_statement, walk_class, walk_class_member, walk_constructor,
+    walk_annotation_value, walk_block_statement, walk_local_variable_declaration,
+    walk_statement, walk_variable_declarator, walk_class, walk_class_member, walk_constructor,
     walk_enum, walk_enum_constant, walk_field, walk_instance_initializer_block, walk_interface,
     walk_interface_member, walk_java_type, walk_method, walk_module, walk_package, walk_parameter,
     walk_receiver_parameter, walk_record, walk_record_component, walk_statement,
@@ -17,10 +18,11 @@ use super::{
     walk_type_parameter, Annotation, AnnotationArgument, AnnotationDeclaration, AnnotationMember,
     AnnotationValue, BlockStatement, ClassDeclaration, ClassMember, CompilationUnit,
     ConstructorDeclaration, EnumConstant, EnumDeclaration, FieldDeclaration, ImportDeclaration,
-    InstanceInitializerBlock, InterfaceDeclaration, InterfaceMember, JavaType, MethodDeclaration,
+    InstanceInitializerBlock, InterfaceDeclaration, InterfaceMember, JavaType, LocalVariableDeclaration,
+    MethodDeclaration,
     Modifier, ModuleDeclaration, ModuleDirective, PackageDeclaration, Parameter, ReceiverParameter,
     RecordComponent, RecordDeclaration, SourceSpan, Statement, StaticInitializerBlock,
-    TypeArgument, TypeDeclaration, TypeHeader, TypeParameter,
+    TypeArgument, TypeDeclaration, TypeHeader, TypeParameter, VariableDeclarator,
 };
 
 /// Options controlling optional details in structural AST output.
@@ -324,6 +326,32 @@ impl JavaVisitor for Printer<'_> {
         let _ = walk_block_statement(self, node);
         self.close();
         ControlFlow::Continue(())
+    }
+
+    fn visit_local_variable_declaration(
+        &mut self,
+        node: &LocalVariableDeclaration,
+    ) -> ControlFlow<()> {
+        self.open(
+            &format!(
+                "LocalVariableDeclaration type={} modifiers={:?}{}",
+                node.type_name,
+                node.modifiers,
+                self.annotations(&node.annotations)
+            ),
+            Some(node.span),
+        );
+        let _ = walk_local_variable_declaration(self, node);
+        self.close();
+        ControlFlow::Continue(())
+    }
+
+    fn visit_variable_declarator(&mut self, node: &VariableDeclarator) -> ControlFlow<()> {
+        self.line(
+            &format!("VariableDeclarator {}{}", node.name, self.fragment(node.initializer)),
+            Some(node.span),
+        );
+        walk_variable_declarator(self, node)
     }
 
     fn visit_statement(&mut self, node: &Statement) -> ControlFlow<()> {

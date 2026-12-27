@@ -132,6 +132,24 @@ pub struct BlockStatement {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Statement {
     Block(BlockStatement),
+    LocalVariableDeclaration(LocalVariableDeclaration),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LocalVariableDeclaration {
+    pub type_name: String,
+    pub ty: JavaType,
+    pub annotations: Vec<Annotation>,
+    pub modifiers: Vec<Modifier>,
+    pub declarators: Vec<VariableDeclarator>,
+    pub span: SourceSpan,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VariableDeclarator {
+    pub name: String,
+    pub initializer: Option<SourceSpan>,
+    pub span: SourceSpan,
 }
 
 /// A static initializer block. Its source span is retained alongside its AST.

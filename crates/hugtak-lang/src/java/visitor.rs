@@ -9,6 +9,7 @@ use std::ops::ControlFlow;
 use super::{
     Annotation, AnnotationArgument, AnnotationDeclaration, AnnotationExpression, AnnotationMember,
     AnnotationValue, BlockStatement, ClassDeclaration, ClassMember, CompilationUnit,
+    LocalVariableDeclaration, VariableDeclarator,
     ConstructorDeclaration, EnumConstant, EnumDeclaration, FieldDeclaration, ImportDeclaration,
     InstanceInitializerBlock, InterfaceDeclaration, InterfaceMember, JavaType, MethodDeclaration,
     ModuleDeclaration, ModuleDirective, PackageDeclaration, Parameter, ReceiverParameter,
@@ -144,6 +145,26 @@ pub trait JavaVisitor {
         Self: Sized,
     {
         walk_block_statement(self, node)
+    }
+
+    fn visit_local_variable_declaration(
+        &mut self,
+        node: &LocalVariableDeclaration,
+    ) -> ControlFlow<Self::Break>
+    where
+        Self: Sized,
+    {
+        walk_local_variable_declaration(self, node)
+    }
+
+    fn visit_variable_declarator(
+        &mut self,
+        node: &VariableDeclarator,
+    ) -> ControlFlow<Self::Break>
+    where
+        Self: Sized,
+    {
+        walk_variable_declarator(self, node)
     }
 
     fn visit_statement(&mut self, node: &Statement) -> ControlFlow<Self::Break>
@@ -445,7 +466,29 @@ pub fn walk_block_statement<V: JavaVisitor>(
 pub fn walk_statement<V: JavaVisitor>(v: &mut V, n: &Statement) -> ControlFlow<V::Break> {
     match n {
         Statement::Block(value) => v.visit_block_statement(value),
+        Statement::LocalVariableDeclaration(value) => {
+            v.visit_local_variable_declaration(value)
+        }
     }
+}
+
+pub fn walk_local_variable_declaration<V: JavaVisitor>(
+    v: &mut V,
+    n: &LocalVariableDeclaration,
+) -> ControlFlow<V::Break> {
+    walk_annotations(v, &n.annotations)?;
+    v.visit_java_type(&n.ty)?;
+    for declarator in &n.declarators {
+        v.visit_variable_declarator(declarator)?;
+    }
+    ControlFlow::Continue(())
+}
+
+pub fn walk_variable_declarator<V: JavaVisitor>(
+    _v: &mut V,
+    _n: &VariableDeclarator,
+) -> ControlFlow<V::Break> {
+    ControlFlow::Continue(())
 }
 
 pub fn walk_static_initializer_block<V: JavaVisitor>(
