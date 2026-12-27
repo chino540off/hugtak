@@ -418,3 +418,37 @@ fn structural_printer_includes_return_throw_and_assert_statements() {
     assert!(output.contains("ThrowStatement"));
     assert!(output.contains("AssertStatement"));
 }
+
+#[test]
+fn parses_try_catch_and_finally_blocks() {
+    let source = "class Example { void run() { try { work(); } catch (IOException | SQLException error) { recover(); } finally { cleanup(); } } }";
+    let unit = parse(source).unwrap();
+    let hugtak_lang::java::TypeDeclaration::Class(class) = &unit.types[0] else {
+        panic!("expected class declaration");
+    };
+    let ClassMember::Method(method) = &class.members[0] else {
+        panic!("expected method declaration");
+    };
+    let hugtak_lang::java::Statement::Try(statement) =
+        &method.body_ast.as_ref().unwrap().statements[0]
+    else {
+        panic!("expected try statement");
+    };
+
+    assert_eq!(statement.catches.len(), 1);
+    assert_eq!(
+        statement.catches[0].parameter.as_str(source).trim(),
+        "IOException | SQLException error"
+    );
+    assert!(statement.finally_block.is_some());
+    assert_eq!(statement.body.statements.len(), 1);
+    assert_eq!(statement.catches[0].body.statements.len(), 1);
+}
+
+#[test]
+fn structural_printer_includes_try_catch_finally_nodes() {
+    let unit = parse("class Example { void run() { try { work(); } catch (Error error) { recover(); } finally { cleanup(); } } }").unwrap();
+    let output = print_java_ast(&unit, JavaAstPrinterOptions::default());
+    assert!(output.contains("TryStatement"));
+    assert!(output.contains("CatchClause"));
+}

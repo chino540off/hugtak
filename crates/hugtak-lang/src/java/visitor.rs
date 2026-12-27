@@ -10,8 +10,8 @@ use super::{
     Annotation, AnnotationArgument, AnnotationDeclaration, AnnotationExpression, AnnotationMember,
     AnnotationValue, BlockStatement, ClassDeclaration, ClassMember, CompilationUnit,
     DoWhileStatement, EmptyStatement, EnhancedForStatement, ExpressionStatement, ForStatement,
-    AssertStatement, IfStatement, JumpStatement, LabeledStatement, LocalVariableDeclaration,
-    ReturnStatement, ThrowStatement,
+    AssertStatement, CatchClause, IfStatement, JumpStatement, LabeledStatement,
+    LocalVariableDeclaration, ReturnStatement, ThrowStatement, TryStatement,
     WhileStatement,
     VariableDeclarator,
     ConstructorDeclaration, EnumConstant, EnumDeclaration, FieldDeclaration, ImportDeclaration,
@@ -149,6 +149,20 @@ pub trait JavaVisitor {
         Self: Sized,
     {
         walk_block_statement(self, node)
+    }
+
+    fn visit_try_statement(&mut self, node: &TryStatement) -> ControlFlow<Self::Break>
+    where
+        Self: Sized,
+    {
+        walk_try_statement(self, node)
+    }
+
+    fn visit_catch_clause(&mut self, node: &CatchClause) -> ControlFlow<Self::Break>
+    where
+        Self: Sized,
+    {
+        walk_catch_clause(self, node)
     }
 
     fn visit_return_statement(&mut self, node: &ReturnStatement) -> ControlFlow<Self::Break>
@@ -589,7 +603,29 @@ pub fn walk_statement<V: JavaVisitor>(v: &mut V, n: &Statement) -> ControlFlow<V
         Statement::Return(value) => v.visit_return_statement(value),
         Statement::Throw(value) => v.visit_throw_statement(value),
         Statement::Assert(value) => v.visit_assert_statement(value),
+        Statement::Try(value) => v.visit_try_statement(value),
     }
+}
+
+pub fn walk_try_statement<V: JavaVisitor>(
+    v: &mut V,
+    n: &TryStatement,
+) -> ControlFlow<V::Break> {
+    v.visit_block_statement(&n.body)?;
+    for catch_clause in &n.catches {
+        v.visit_catch_clause(catch_clause)?;
+    }
+    if let Some(finally_block) = &n.finally_block {
+        v.visit_block_statement(finally_block)?;
+    }
+    ControlFlow::Continue(())
+}
+
+pub fn walk_catch_clause<V: JavaVisitor>(
+    v: &mut V,
+    n: &CatchClause,
+) -> ControlFlow<V::Break> {
+    v.visit_block_statement(&n.body)
 }
 
 pub fn walk_return_statement<V: JavaVisitor>(

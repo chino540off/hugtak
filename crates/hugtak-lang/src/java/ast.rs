@@ -146,6 +146,22 @@ pub enum Statement {
     Return(ReturnStatement),
     Throw(ThrowStatement),
     Assert(AssertStatement),
+    Try(TryStatement),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TryStatement {
+    pub body: BlockStatement,
+    pub catches: Vec<CatchClause>,
+    pub finally_block: Option<BlockStatement>,
+    pub span: SourceSpan,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CatchClause {
+    pub parameter: SourceSpan,
+    pub body: BlockStatement,
+    pub span: SourceSpan,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

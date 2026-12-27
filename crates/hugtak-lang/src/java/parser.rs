@@ -788,6 +788,7 @@ fn parse_block(pair: Pair<Rule>) -> BlockStatement {
             | Rule::return_statement
             | Rule::throw_statement
             | Rule::assert_statement
+            | Rule::try_statement
             | Rule::empty_statement
             | Rule::expression_statement => statements.push(parse_statement(child)),
             _ => {}
@@ -829,7 +830,50 @@ fn parse_statement(pair: Pair<Rule>) -> Statement {
         Rule::return_statement => Statement::Return(parse_return_statement(pair)),
         Rule::throw_statement => Statement::Throw(parse_throw_statement(pair)),
         Rule::assert_statement => Statement::Assert(parse_assert_statement(pair)),
+        Rule::try_statement => Statement::Try(parse_try_statement(pair)),
         _ => unreachable!("only supported statement rules are passed here"),
+    }
+}
+
+fn parse_try_statement(pair: Pair<Rule>) -> TryStatement {
+    let source_span = span(&pair);
+    let mut body = None;
+    let mut catches = Vec::new();
+    let mut finally_block = None;
+    for child in pair.into_inner() {
+        match child.as_rule() {
+            Rule::block if body.is_none() => body = Some(parse_block(child)),
+            Rule::catch_clause => {
+                let catch_span = span(&child);
+                let mut parameter = None;
+                let mut catch_body = None;
+                for part in child.into_inner() {
+                    match part.as_rule() {
+                        Rule::catch_parameter => parameter = Some(span(&part)),
+                        Rule::block => catch_body = Some(parse_block(part)),
+                        _ => {}
+                    }
+                }
+                catches.push(CatchClause {
+                    parameter: parameter.expect("catch clause has a parameter"),
+                    body: catch_body.expect("catch clause has a body"),
+                    span: catch_span,
+                });
+            }
+            Rule::finally_clause => {
+                finally_block = child
+                    .into_inner()
+                    .find(|part| part.as_rule() == Rule::block)
+                    .map(parse_block);
+            }
+            _ => {}
+        }
+    }
+    TryStatement {
+        body: body.expect("try statement has a body"),
+        catches,
+        finally_block,
+        span: source_span,
     }
 }
 
@@ -899,6 +943,10 @@ fn parse_labeled_statement(pair: Pair<Rule>) -> LabeledStatement {
             | Rule::do_while_statement
             | Rule::enhanced_for_statement
             | Rule::for_statement
+            | Rule::return_statement
+            | Rule::throw_statement
+            | Rule::assert_statement
+            | Rule::try_statement
             | Rule::empty_statement
             | Rule::expression_statement => statement = Some(Box::new(parse_statement(child))),
             _ => {}
@@ -940,6 +988,7 @@ fn parse_for_statement(pair: Pair<Rule>) -> ForStatement {
             | Rule::return_statement
             | Rule::throw_statement
             | Rule::assert_statement
+            | Rule::try_statement
             | Rule::empty_statement
             | Rule::expression_statement => body = Some(Box::new(parse_statement(child))),
             _ => {}
@@ -975,6 +1024,7 @@ fn parse_enhanced_for_statement(pair: Pair<Rule>) -> EnhancedForStatement {
             | Rule::return_statement
             | Rule::throw_statement
             | Rule::assert_statement
+            | Rule::try_statement
             | Rule::empty_statement
             | Rule::expression_statement => body = Some(Box::new(parse_statement(child))),
             _ => {}
@@ -1007,6 +1057,7 @@ fn parse_while_statement(pair: Pair<Rule>) -> WhileStatement {
             | Rule::return_statement
             | Rule::throw_statement
             | Rule::assert_statement
+            | Rule::try_statement
             | Rule::empty_statement
             | Rule::expression_statement => body = Some(Box::new(parse_statement(child))),
             _ => {}
@@ -1038,6 +1089,7 @@ fn parse_do_while_statement(pair: Pair<Rule>) -> DoWhileStatement {
             | Rule::return_statement
             | Rule::throw_statement
             | Rule::assert_statement
+            | Rule::try_statement
             | Rule::empty_statement
             | Rule::expression_statement => body = Some(Box::new(parse_statement(child))),
             _ => {}
@@ -1069,6 +1121,7 @@ fn parse_if_statement(pair: Pair<Rule>) -> IfStatement {
             | Rule::return_statement
             | Rule::throw_statement
             | Rule::assert_statement
+            | Rule::try_statement
             | Rule::empty_statement
             | Rule::expression_statement => branches.push(Box::new(parse_statement(child))),
             _ => {}
