@@ -108,6 +108,17 @@ fn span(pair: &Pair<Rule>) -> SourceSpan {
     }
 }
 
+fn expression_span(pair: &Pair<Rule>) -> SourceSpan {
+    let text = pair.as_str();
+    let trimmed = text.trim();
+    let leading = text.len() - text.trim_start().len();
+    let start = pair.as_span().start() + leading;
+    SourceSpan {
+        start,
+        end: start + trimmed.len(),
+    }
+}
+
 fn parse_package(pair: Pair<Rule>) -> PackageDeclaration {
     let source_span = span(&pair);
     let mut name = String::new();
@@ -1524,11 +1535,31 @@ fn parse_annotation_expression(pair: Pair<Rule>) -> AnnotationExpression {
 }
 
 fn parse_expression_node(pair: Pair<Rule>) -> AnnotationExpression {
-    let source_span = span(&pair);
+    let source_span = expression_span(&pair);
     match pair.as_rule() {
         Rule::expression => {
             let child = pair.into_inner().next().expect("expression has a child");
             parse_expression_node(child)
+        }
+        Rule::assignment_expression => {
+            let mut children = pair.into_inner();
+            let target = parse_expression_node(
+                children.next().expect("assignment has a target expression"),
+            );
+            let Some(operator) = children.next() else {
+                return target;
+            };
+            let value = parse_expression_node(
+                children.next().expect("assignment has a value expression"),
+            );
+            AnnotationExpression {
+                kind: AnnotationExpressionKind::Assignment {
+                    operator: operator.as_str().to_owned(),
+                    target: Box::new(target),
+                    value: Box::new(value),
+                },
+                span: source_span,
+            }
         }
         Rule::literal => AnnotationExpression {
             kind: AnnotationExpressionKind::Literal(pair.as_str().trim().to_owned()),
@@ -1609,11 +1640,11 @@ fn parse_expression_node(pair: Pair<Rule>) -> AnnotationExpression {
             match child.as_rule() {
                 Rule::literal => AnnotationExpression {
                     kind: AnnotationExpressionKind::Literal(child.as_str().trim().to_owned()),
-                    span: source_span,
+                    span: expression_span(&child),
                 },
                 Rule::qualified_name => AnnotationExpression {
                     kind: AnnotationExpressionKind::Name(child.as_str().trim().to_owned()),
-                    span: source_span,
+                    span: span(&child),
                 },
                 Rule::parenthesized_annotation_expression => {
                     let inner = child
@@ -1624,7 +1655,7 @@ fn parse_expression_node(pair: Pair<Rule>) -> AnnotationExpression {
                         kind: AnnotationExpressionKind::Parenthesized(Box::new(
                             parse_annotation_expression(inner),
                         )),
-                        span: source_span,
+                        span: span(&child),
                     }
                 }
                 _ => unreachable!("unsupported primary annotation expression"),

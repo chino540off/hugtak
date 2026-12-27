@@ -759,6 +759,9 @@ impl JavaVisitor for Printer<'_> {
                 format!("BinaryExpression {operator}")
             }
             AnnotationExpressionKind::Conditional { .. } => "ConditionalExpression".to_owned(),
+            AnnotationExpressionKind::Assignment { operator, .. } => {
+                format!("AssignmentExpression {operator}")
+            }
         };
         self.open(&label, Some(node.span));
         let _ = walk_annotation_expression(self, node);

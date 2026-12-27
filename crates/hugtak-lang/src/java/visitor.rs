@@ -898,6 +898,10 @@ pub fn walk_annotation_expression<V: JavaVisitor>(
             v.visit_annotation_expression(when_true)?;
             v.visit_annotation_expression(when_false)
         }
+        AnnotationExpressionKind::Assignment { target, value, .. } => {
+            v.visit_annotation_expression(target)?;
+            v.visit_annotation_expression(value)
+        }
         AnnotationExpressionKind::Literal(_) | AnnotationExpressionKind::Name(_) => {
             ControlFlow::Continue(())
         }

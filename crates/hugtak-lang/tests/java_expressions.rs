@@ -90,3 +90,34 @@ fn expression_spans_cover_nested_operator_nodes() {
     };
     assert_eq!(right.span.as_str(source), "(beta * gamma)");
 }
+
+#[test]
+fn parses_simple_and_compound_assignment_expressions() {
+    for source in ["value = 1", "value += 2", "value >>>= 1"] {
+        let expression = parse_expression(source).unwrap();
+        let ExpressionKind::Assignment {
+            operator,
+            target,
+            value,
+        } = expression.kind
+        else {
+            panic!("expected assignment expression");
+        };
+        assert_eq!(expression.span.as_str(source), source);
+        assert_eq!(operator, source.split_whitespace().nth(1).unwrap());
+        assert_eq!(target.span.as_str(source), "value");
+        assert_eq!(
+            value.span.as_str(source),
+            source.split_whitespace().last().unwrap()
+        );
+    }
+}
+
+#[test]
+fn assignment_expressions_are_right_associative() {
+    let expression = parse_expression("a = b = c").unwrap();
+    let ExpressionKind::Assignment { value, .. } = expression.kind else {
+        panic!("expected assignment expression");
+    };
+    assert!(matches!(value.kind, ExpressionKind::Assignment { .. }));
+}

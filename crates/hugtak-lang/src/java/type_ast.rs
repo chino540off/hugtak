@@ -92,6 +92,11 @@ pub enum AnnotationExpressionKind {
         when_true: Box<AnnotationExpression>,
         when_false: Box<AnnotationExpression>,
     },
+    Assignment {
+        operator: String,
+        target: Box<AnnotationExpression>,
+        value: Box<AnnotationExpression>,
+    },
 }
 
 /// Common header information shared by Java type declarations.
