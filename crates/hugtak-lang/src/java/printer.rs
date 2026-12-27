@@ -8,8 +8,8 @@ use std::ops::ControlFlow;
 
 use super::visitor::JavaVisitor;
 use super::{
-    walk_annotation, walk_annotation_argument, walk_annotation_member, walk_annotation_value,
-    walk_class, walk_class_member, walk_compilation_unit, walk_constructor, walk_enum,
+    walk_annotation, walk_annotation_argument, walk_annotation_expression, walk_annotation_member,
+    walk_annotation_value, walk_class, walk_class_member, walk_constructor, walk_enum,
     walk_enum_constant, walk_field, walk_interface, walk_interface_member, walk_java_type,
     walk_method, walk_module, walk_package, walk_parameter, walk_record, walk_record_component,
     walk_type_argument, walk_type_declaration, walk_type_header, walk_type_parameter, Annotation,
@@ -444,9 +444,34 @@ impl JavaVisitor for Printer<'_> {
                 self.close();
             }
             AnnotationValue::Expression(value) => {
-                self.line(&format!("AnnotationExpression {value:?}"), None);
+                let _ = self.visit_annotation_expression(value);
             }
         }
+        ControlFlow::Continue(())
+    }
+
+    fn visit_annotation_expression(
+        &mut self,
+        node: &super::AnnotationExpression,
+    ) -> ControlFlow<()> {
+        use super::AnnotationExpressionKind;
+        let label = match &node.kind {
+            AnnotationExpressionKind::Literal(value) => {
+                format!("AnnotationLiteral {value:?}")
+            }
+            AnnotationExpressionKind::Name(value) => format!("AnnotationName {value}"),
+            AnnotationExpressionKind::Parenthesized(_) => "ParenthesizedExpression".to_owned(),
+            AnnotationExpressionKind::Unary { operator, .. } => {
+                format!("UnaryExpression {operator}")
+            }
+            AnnotationExpressionKind::Binary { operator, .. } => {
+                format!("BinaryExpression {operator}")
+            }
+            AnnotationExpressionKind::Conditional { .. } => "ConditionalExpression".to_owned(),
+        };
+        self.open(&label, Some(node.span));
+        let _ = walk_annotation_expression(self, node);
+        self.close();
         ControlFlow::Continue(())
     }
 

@@ -3,8 +3,8 @@
 use std::ops::ControlFlow;
 
 use hugtak_lang::java::{
-    parse, walk_compilation_unit, Annotation, ClassDeclaration, CompilationUnit, FieldDeclaration,
-    JavaVisitor, MethodDeclaration, TypeDeclaration,
+    parse, walk_compilation_unit, Annotation, AnnotationExpression, ClassDeclaration,
+    CompilationUnit, FieldDeclaration, JavaVisitor, MethodDeclaration, TypeDeclaration,
 };
 
 #[derive(Default)]
@@ -33,6 +33,14 @@ impl JavaVisitor for Recorder {
     fn visit_annotation(&mut self, node: &Annotation) -> ControlFlow<Self::Break> {
         self.events.push(format!("annotation:{}", node.name));
         hugtak_lang::java::walk_annotation(self, node)
+    }
+
+    fn visit_annotation_expression(
+        &mut self,
+        node: &AnnotationExpression,
+    ) -> ControlFlow<Self::Break> {
+        self.events.push(format!("expression:{:?}", node.kind));
+        hugtak_lang::java::walk_annotation_expression(self, node)
     }
 }
 
@@ -161,5 +169,24 @@ fn visits_class_annotations_before_type_parameters() {
             "annotation:ClassTag",
             "annotation:ParameterTag"
         ]
+    );
+}
+
+#[test]
+fn traverses_structured_annotation_expression_children() {
+    let unit = parse("@Config(value = LEFT + RIGHT * THIRD) class Example {}").unwrap();
+    let mut visitor = Recorder::default();
+
+    assert_eq!(
+        walk_compilation_unit(&mut visitor, &unit),
+        ControlFlow::Continue(())
+    );
+    assert_eq!(
+        visitor
+            .events
+            .iter()
+            .filter(|event| event.starts_with("expression:"))
+            .count(),
+        5
     );
 }

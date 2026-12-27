@@ -7,11 +7,12 @@
 use std::ops::ControlFlow;
 
 use super::{
-    Annotation, AnnotationArgument, AnnotationDeclaration, AnnotationMember, AnnotationValue,
-    ClassDeclaration, ClassMember, CompilationUnit, ConstructorDeclaration, EnumConstant,
-    EnumDeclaration, FieldDeclaration, ImportDeclaration, InterfaceDeclaration, InterfaceMember,
-    JavaType, MethodDeclaration, ModuleDeclaration, ModuleDirective, PackageDeclaration, Parameter,
-    RecordComponent, RecordDeclaration, TypeArgument, TypeDeclaration, TypeHeader, TypeParameter,
+    Annotation, AnnotationArgument, AnnotationDeclaration, AnnotationExpression, AnnotationMember,
+    AnnotationValue, ClassDeclaration, ClassMember, CompilationUnit, ConstructorDeclaration,
+    EnumConstant, EnumDeclaration, FieldDeclaration, ImportDeclaration, InterfaceDeclaration,
+    InterfaceMember, JavaType, MethodDeclaration, ModuleDeclaration, ModuleDirective,
+    PackageDeclaration, Parameter, RecordComponent, RecordDeclaration, TypeArgument,
+    TypeDeclaration, TypeHeader, TypeParameter,
 };
 
 /// Visits nodes in a Java AST.
@@ -191,6 +192,16 @@ pub trait JavaVisitor {
         Self: Sized,
     {
         walk_annotation_value(self, node)
+    }
+
+    fn visit_annotation_expression(
+        &mut self,
+        node: &AnnotationExpression,
+    ) -> ControlFlow<Self::Break>
+    where
+        Self: Sized,
+    {
+        walk_annotation_expression(self, node)
     }
 
     fn visit_enum_constant(&mut self, node: &EnumConstant) -> ControlFlow<Self::Break>
@@ -439,7 +450,36 @@ pub fn walk_annotation_value<V: JavaVisitor>(
             }
             ControlFlow::Continue(())
         }
-        AnnotationValue::Expression(_) => ControlFlow::Continue(()),
+        AnnotationValue::Expression(value) => v.visit_annotation_expression(value),
+    }
+}
+
+pub fn walk_annotation_expression<V: JavaVisitor>(
+    v: &mut V,
+    n: &AnnotationExpression,
+) -> ControlFlow<V::Break> {
+    use super::AnnotationExpressionKind;
+    match &n.kind {
+        AnnotationExpressionKind::Parenthesized(value)
+        | AnnotationExpressionKind::Unary { operand: value, .. } => {
+            v.visit_annotation_expression(value)
+        }
+        AnnotationExpressionKind::Binary { left, right, .. } => {
+            v.visit_annotation_expression(left)?;
+            v.visit_annotation_expression(right)
+        }
+        AnnotationExpressionKind::Conditional {
+            condition,
+            when_true,
+            when_false,
+        } => {
+            v.visit_annotation_expression(condition)?;
+            v.visit_annotation_expression(when_true)?;
+            v.visit_annotation_expression(when_false)
+        }
+        AnnotationExpressionKind::Literal(_) | AnnotationExpressionKind::Name(_) => {
+            ControlFlow::Continue(())
+        }
     }
 }
 
