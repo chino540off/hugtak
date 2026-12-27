@@ -10,7 +10,7 @@ use super::{
     Annotation, AnnotationArgument, AnnotationDeclaration, AnnotationExpression, AnnotationMember,
     AnnotationValue, BlockStatement, ClassDeclaration, ClassMember, CompilationUnit,
     DoWhileStatement, EmptyStatement, EnhancedForStatement, ExpressionStatement, ForStatement,
-    IfStatement, LocalVariableDeclaration,
+    IfStatement, JumpStatement, LabeledStatement, LocalVariableDeclaration,
     WhileStatement,
     VariableDeclarator,
     ConstructorDeclaration, EnumConstant, EnumDeclaration, FieldDeclaration, ImportDeclaration,
@@ -148,6 +148,30 @@ pub trait JavaVisitor {
         Self: Sized,
     {
         walk_block_statement(self, node)
+    }
+
+    fn visit_break_statement(&mut self, node: &JumpStatement) -> ControlFlow<Self::Break>
+    where
+        Self: Sized,
+    {
+        walk_jump_statement(self, node)
+    }
+
+    fn visit_continue_statement(&mut self, node: &JumpStatement) -> ControlFlow<Self::Break>
+    where
+        Self: Sized,
+    {
+        walk_jump_statement(self, node)
+    }
+
+    fn visit_labeled_statement(
+        &mut self,
+        node: &LabeledStatement,
+    ) -> ControlFlow<Self::Break>
+    where
+        Self: Sized,
+    {
+        walk_labeled_statement(self, node)
     }
 
     fn visit_for_statement(&mut self, node: &ForStatement) -> ControlFlow<Self::Break>
@@ -537,7 +561,24 @@ pub fn walk_statement<V: JavaVisitor>(v: &mut V, n: &Statement) -> ControlFlow<V
         Statement::DoWhile(value) => v.visit_do_while_statement(value),
         Statement::For(value) => v.visit_for_statement(value),
         Statement::EnhancedFor(value) => v.visit_enhanced_for_statement(value),
+        Statement::Break(value) => v.visit_break_statement(value),
+        Statement::Continue(value) => v.visit_continue_statement(value),
+        Statement::Labeled(value) => v.visit_labeled_statement(value),
     }
+}
+
+pub fn walk_jump_statement<V: JavaVisitor>(
+    _v: &mut V,
+    _n: &JumpStatement,
+) -> ControlFlow<V::Break> {
+    ControlFlow::Continue(())
+}
+
+pub fn walk_labeled_statement<V: JavaVisitor>(
+    v: &mut V,
+    n: &LabeledStatement,
+) -> ControlFlow<V::Break> {
+    v.visit_statement(&n.statement)
 }
 
 pub fn walk_for_statement<V: JavaVisitor>(

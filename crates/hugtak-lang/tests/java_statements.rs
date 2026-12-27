@@ -335,3 +335,46 @@ fn structural_printer_distinguishes_for_loop_forms() {
     assert!(output.contains("ForStatement"));
     assert!(output.contains("EnhancedForStatement"));
 }
+
+#[test]
+fn parses_labeled_break_and_continue_statements() {
+    let source = "class Example { void run() { outer: while (ready) { if (skip) continue outer; break; } } }";
+    let unit = parse(source).unwrap();
+    let hugtak_lang::java::TypeDeclaration::Class(class) = &unit.types[0] else {
+        panic!("expected class declaration");
+    };
+    let ClassMember::Method(method) = &class.members[0] else {
+        panic!("expected method declaration");
+    };
+    let hugtak_lang::java::Statement::Labeled(labeled) =
+        &method.body_ast.as_ref().unwrap().statements[0]
+    else {
+        panic!("expected labeled statement");
+    };
+    assert_eq!(labeled.label, "outer");
+    let hugtak_lang::java::Statement::While(loop_statement) = labeled.statement.as_ref() else {
+        panic!("expected while statement");
+    };
+    let hugtak_lang::java::Statement::Block(block) = loop_statement.body.as_ref() else {
+        panic!("expected loop body block");
+    };
+    let hugtak_lang::java::Statement::If(if_statement) = &block.statements[0] else {
+        panic!("expected if statement");
+    };
+    let hugtak_lang::java::Statement::Continue(continue_statement) = if_statement.then_branch.as_ref() else {
+        panic!("expected continue statement");
+    };
+    assert_eq!(continue_statement.label.as_deref(), Some("outer"));
+    let hugtak_lang::java::Statement::Break(break_statement) = &block.statements[1] else {
+        panic!("expected break statement");
+    };
+    assert_eq!(break_statement.label, None);
+}
+
+#[test]
+fn structural_printer_distinguishes_jump_and_labeled_statements() {
+    let unit = parse("class Example { void run() { outer: while (ready) break outer; } }").unwrap();
+    let output = print_java_ast(&unit, JavaAstPrinterOptions::default());
+    assert!(output.contains("LabeledStatement outer"));
+    assert!(output.contains("BreakStatement label=Some(\"outer\")"));
+}

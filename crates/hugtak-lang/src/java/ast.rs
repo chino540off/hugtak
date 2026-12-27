@@ -140,6 +140,22 @@ pub enum Statement {
     DoWhile(DoWhileStatement),
     For(ForStatement),
     EnhancedFor(EnhancedForStatement),
+    Break(JumpStatement),
+    Continue(JumpStatement),
+    Labeled(LabeledStatement),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct JumpStatement {
+    pub label: Option<String>,
+    pub span: SourceSpan,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LabeledStatement {
+    pub label: String,
+    pub statement: Box<Statement>,
+    pub span: SourceSpan,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

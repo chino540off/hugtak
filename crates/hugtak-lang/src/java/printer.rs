@@ -10,7 +10,8 @@ use super::visitor::JavaVisitor;
 use super::{
     walk_annotation, walk_annotation_argument, walk_annotation_expression, walk_annotation_member,
     walk_annotation_value, walk_block_statement, walk_empty_statement,
-    walk_expression_statement, walk_for_statement, walk_enhanced_for_statement,
+    walk_expression_statement, walk_jump_statement, walk_labeled_statement,
+    walk_for_statement, walk_enhanced_for_statement,
     walk_if_statement, walk_while_statement,
     walk_do_while_statement, walk_local_variable_declaration,
     walk_statement, walk_variable_declarator, walk_class, walk_class_member, walk_constructor,
@@ -21,7 +22,7 @@ use super::{
     walk_type_parameter, Annotation, AnnotationArgument, AnnotationDeclaration, AnnotationMember,
     AnnotationValue, BlockStatement, ClassDeclaration, ClassMember, CompilationUnit,
     DoWhileStatement, EmptyStatement, EnhancedForStatement, ExpressionStatement, ForStatement,
-    IfStatement,
+    IfStatement, JumpStatement, LabeledStatement,
     ConstructorDeclaration, EnumConstant, EnumDeclaration, FieldDeclaration, ImportDeclaration,
     InstanceInitializerBlock, InterfaceDeclaration, InterfaceMember, JavaType, LocalVariableDeclaration,
     MethodDeclaration,
@@ -330,6 +331,29 @@ impl JavaVisitor for Printer<'_> {
     fn visit_block_statement(&mut self, node: &BlockStatement) -> ControlFlow<()> {
         self.open("BlockStatement", Some(node.span));
         let _ = walk_block_statement(self, node);
+        self.close();
+        ControlFlow::Continue(())
+    }
+
+    fn visit_break_statement(&mut self, node: &JumpStatement) -> ControlFlow<()> {
+        self.line(
+            &format!("BreakStatement label={:?}", node.label),
+            Some(node.span),
+        );
+        walk_jump_statement(self, node)
+    }
+
+    fn visit_continue_statement(&mut self, node: &JumpStatement) -> ControlFlow<()> {
+        self.line(
+            &format!("ContinueStatement label={:?}", node.label),
+            Some(node.span),
+        );
+        walk_jump_statement(self, node)
+    }
+
+    fn visit_labeled_statement(&mut self, node: &LabeledStatement) -> ControlFlow<()> {
+        self.open(&format!("LabeledStatement {}", node.label), Some(node.span));
+        let _ = walk_labeled_statement(self, node);
         self.close();
         ControlFlow::Continue(())
     }
