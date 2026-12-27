@@ -837,6 +837,7 @@ fn parse_local_variable_declaration(pair: Pair<Rule>) -> LocalVariableDeclaratio
     }
 
     LocalVariableDeclaration {
+        is_var: type_name == "var",
         type_name,
         ty: ty.expect("local variable declaration has a type"),
         annotations,

@@ -334,8 +334,9 @@ impl JavaVisitor for Printer<'_> {
     ) -> ControlFlow<()> {
         self.open(
             &format!(
-                "LocalVariableDeclaration type={} modifiers={:?}{}",
+                "LocalVariableDeclaration type={} inferred={} modifiers={:?}{}",
                 node.type_name,
+                node.is_var,
                 node.modifiers,
                 self.annotations(&node.annotations)
             ),

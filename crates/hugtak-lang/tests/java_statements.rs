@@ -169,3 +169,24 @@ fn structural_printer_includes_local_variable_declarators() {
     assert!(output.contains("VariableDeclarator first"));
     assert!(output.contains("VariableDeclarator second"));
 }
+
+#[test]
+fn marks_var_local_variable_declarations_as_inferred() {
+    let unit = parse("class Example { void run() { var inferred = 1; } }").unwrap();
+    let hugtak_lang::java::TypeDeclaration::Class(class) = &unit.types[0] else {
+        panic!("expected class declaration");
+    };
+    let ClassMember::Method(method) = &class.members[0] else {
+        panic!("expected method declaration");
+    };
+    let Statement::LocalVariableDeclaration(declaration) =
+        &method.body_ast.as_ref().unwrap().statements[0]
+    else {
+        panic!("expected local variable declaration");
+    };
+
+    assert_eq!(declaration.type_name, "var");
+    assert!(declaration.is_var);
+    let output = print_java_ast(&unit, JavaAstPrinterOptions::default());
+    assert!(output.contains("inferred=true"));
+}

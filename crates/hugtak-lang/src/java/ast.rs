@@ -138,6 +138,7 @@ pub enum Statement {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LocalVariableDeclaration {
     pub type_name: String,
+    pub is_var: bool,
     pub ty: JavaType,
     pub annotations: Vec<Annotation>,
     pub modifiers: Vec<Modifier>,
