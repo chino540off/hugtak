@@ -114,7 +114,15 @@ pub enum ClassMember {
     Field(FieldDeclaration),
     Method(MethodDeclaration),
     Constructor(ConstructorDeclaration),
+    StaticInitializer(StaticInitializerBlock),
     NestedType(Box<TypeDeclaration>),
+}
+
+/// A static initializer block. Its body remains an opaque source span.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StaticInitializerBlock {
+    pub body: SourceSpan,
+    pub span: SourceSpan,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

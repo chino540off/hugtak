@@ -553,6 +553,7 @@ fn parse_member(pair: Pair<Rule>) -> Option<Vec<ClassMember>> {
             | Rule::method_decl
             | Rule::constructor_decl
             | Rule::compact_constructor_decl
+            | Rule::static_initializer
             | Rule::class_decl
             | Rule::interface_decl
             | Rule::enum_decl
@@ -564,6 +565,18 @@ fn parse_member(pair: Pair<Rule>) -> Option<Vec<ClassMember>> {
 
     let declaration = declaration?;
     match declaration.as_rule() {
+        Rule::static_initializer => {
+            let body = declaration
+                .into_inner()
+                .find(|child| child.as_rule() == Rule::block)
+                .expect("static initializer has a block");
+            Some(vec![ClassMember::StaticInitializer(
+                StaticInitializerBlock {
+                    body: span(&body),
+                    span: source_span,
+                },
+            )])
+        }
         Rule::class_decl
         | Rule::interface_decl
         | Rule::enum_decl

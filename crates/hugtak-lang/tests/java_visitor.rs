@@ -4,7 +4,8 @@ use std::ops::ControlFlow;
 
 use hugtak_lang::java::{
     parse, walk_compilation_unit, Annotation, AnnotationExpression, ClassDeclaration,
-    CompilationUnit, FieldDeclaration, JavaVisitor, MethodDeclaration, TypeDeclaration,
+    CompilationUnit, FieldDeclaration, JavaVisitor, MethodDeclaration, StaticInitializerBlock,
+    TypeDeclaration,
 };
 
 #[derive(Default)]
@@ -30,6 +31,14 @@ impl JavaVisitor for Recorder {
         hugtak_lang::java::walk_method(self, node)
     }
 
+    fn visit_static_initializer_block(
+        &mut self,
+        node: &StaticInitializerBlock,
+    ) -> ControlFlow<Self::Break> {
+        self.events.push("static-init".to_owned());
+        hugtak_lang::java::walk_static_initializer_block(self, node)
+    }
+
     fn visit_annotation(&mut self, node: &Annotation) -> ControlFlow<Self::Break> {
         self.events.push(format!("annotation:{}", node.name));
         hugtak_lang::java::walk_annotation(self, node)
@@ -50,6 +59,7 @@ fn visits_owned_children_in_source_order() {
         r#"
         @UnitTag class Example {
             @FieldTag String name;
+            static { int initialized = 1; }
             @MethodTag String getName(@ParameterTag String prefix) { return prefix + name; }
             class Nested {}
         }
@@ -69,6 +79,7 @@ fn visits_owned_children_in_source_order() {
             "annotation:UnitTag",
             "field:name",
             "annotation:FieldTag",
+            "static-init",
             "method:getName",
             "annotation:MethodTag",
             "annotation:ParameterTag",

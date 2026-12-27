@@ -11,8 +11,8 @@ use super::{
     AnnotationValue, ClassDeclaration, ClassMember, CompilationUnit, ConstructorDeclaration,
     EnumConstant, EnumDeclaration, FieldDeclaration, ImportDeclaration, InterfaceDeclaration,
     InterfaceMember, JavaType, MethodDeclaration, ModuleDeclaration, ModuleDirective,
-    PackageDeclaration, Parameter, RecordComponent, RecordDeclaration, TypeArgument,
-    TypeDeclaration, TypeHeader, TypeParameter,
+    PackageDeclaration, Parameter, RecordComponent, RecordDeclaration, StaticInitializerBlock,
+    TypeArgument, TypeDeclaration, TypeHeader, TypeParameter,
 };
 
 /// Visits nodes in a Java AST.
@@ -136,6 +136,16 @@ pub trait JavaVisitor {
         Self: Sized,
     {
         walk_constructor(self, node)
+    }
+
+    fn visit_static_initializer_block(
+        &mut self,
+        node: &StaticInitializerBlock,
+    ) -> ControlFlow<Self::Break>
+    where
+        Self: Sized,
+    {
+        walk_static_initializer_block(self, node)
     }
 
     fn visit_parameter(&mut self, node: &Parameter) -> ControlFlow<Self::Break>
@@ -332,6 +342,7 @@ pub fn walk_class_member<V: JavaVisitor>(v: &mut V, n: &ClassMember) -> ControlF
         ClassMember::Field(value) => v.visit_field(value),
         ClassMember::Method(value) => v.visit_method(value),
         ClassMember::Constructor(value) => v.visit_constructor(value),
+        ClassMember::StaticInitializer(value) => v.visit_static_initializer_block(value),
         ClassMember::NestedType(value) => v.visit_type_declaration(value),
     }
 }
@@ -372,6 +383,13 @@ pub fn walk_constructor<V: JavaVisitor>(
         v.visit_parameter(parameter)?;
     }
     walk_types(v, &n.throws)
+}
+
+pub fn walk_static_initializer_block<V: JavaVisitor>(
+    _v: &mut V,
+    _n: &StaticInitializerBlock,
+) -> ControlFlow<V::Break> {
+    ControlFlow::Continue(())
 }
 
 pub fn walk_parameter<V: JavaVisitor>(v: &mut V, n: &Parameter) -> ControlFlow<V::Break> {

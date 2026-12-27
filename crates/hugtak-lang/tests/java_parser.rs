@@ -197,6 +197,66 @@ fn expands_multi_declarator_fields_into_separate_members() {
 }
 
 #[test]
+fn parses_static_initializer_blocks_and_preserves_member_order() {
+    let source = "class Example { int before; static { int first = 1; { int nested = 2; } } void method() {} static { int second = 3; } int after; }";
+    let unit = parse(source).unwrap();
+    let TypeDeclaration::Class(class) = &unit.types[0] else {
+        panic!("expected class declaration");
+    };
+
+    assert_eq!(class.members.len(), 5);
+    assert!(matches!(&class.members[0], ClassMember::Field(field) if field.name == "before"));
+    let ClassMember::StaticInitializer(first) = &class.members[1] else {
+        panic!("expected first static initializer");
+    };
+    assert_eq!(
+        first.body.as_str(&unit.source.text),
+        "{ int first = 1; { int nested = 2; } }"
+    );
+    assert_eq!(
+        first.span.as_str(&unit.source.text),
+        "static { int first = 1; { int nested = 2; } }"
+    );
+    assert!(matches!(&class.members[2], ClassMember::Method(method) if method.name == "method"));
+    assert!(matches!(
+        &class.members[3],
+        ClassMember::StaticInitializer(_)
+    ));
+    assert!(matches!(&class.members[4], ClassMember::Field(field) if field.name == "after"));
+}
+
+#[test]
+fn parses_static_initializers_in_enum_and_record_bodies() {
+    let unit = parse(
+        "enum State { READY; static { int value = 1; } } record Point(int x) { static { int value = 2; } }",
+    )
+    .unwrap();
+
+    let TypeDeclaration::Enum(enumeration) = &unit.types[0] else {
+        panic!("expected enum declaration");
+    };
+    assert!(matches!(
+        enumeration.members.as_slice(),
+        [ClassMember::StaticInitializer(_)]
+    ));
+
+    let TypeDeclaration::Record(record) = &unit.types[1] else {
+        panic!("expected record declaration");
+    };
+    assert!(matches!(
+        record.members.as_slice(),
+        [ClassMember::StaticInitializer(_)]
+    ));
+}
+
+#[test]
+fn rejects_instance_initializer_blocks_and_incomplete_static_initializers() {
+    assert!(parse("class Example { { int value = 1; } }").is_err());
+    assert!(parse("class Example { static {").is_err());
+    assert!(parse("interface Example { static { } }").is_err());
+}
+
+#[test]
 fn defaults_to_java_25_without_preview_features() {
     let unit = parse("class Sample {}").unwrap();
 

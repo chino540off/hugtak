@@ -45,7 +45,8 @@ enum_constant = { annotation* ~ identifier ~ enum_arguments? ~ class_body? }
 enum_arguments = { "(" ~ (!")" ~ ANY)* ~ ")" }
 annotation_member = { annotation* ~ type_name ~ identifier ~ "(" ~ ")" ~ ("default" ~ (!";" ~ ANY)*)? ~ ";" }
 
-class_member = { annotation* ~ modifiers ~ (type_decl | compact_constructor_decl | constructor_decl | method_decl | field_decl | ";") }
+class_member = { static_initializer | annotation* ~ modifiers ~ (type_decl | compact_constructor_decl | constructor_decl | method_decl | field_decl | ";") }
+static_initializer = { "static" ~ block }
 compact_constructor_decl = { identifier ~ block }
 interface_member = { annotation* ~ modifiers ~ (type_decl | method_decl | field_decl | ";") }
 constructor_decl = { type_parameters? ~ identifier ~ formal_parameters ~ ("throws" ~ type_list)? ~ block }

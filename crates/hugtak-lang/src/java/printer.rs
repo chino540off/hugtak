@@ -12,13 +12,13 @@ use super::{
     walk_annotation_value, walk_class, walk_class_member, walk_constructor, walk_enum,
     walk_enum_constant, walk_field, walk_interface, walk_interface_member, walk_java_type,
     walk_method, walk_module, walk_package, walk_parameter, walk_record, walk_record_component,
-    walk_type_argument, walk_type_declaration, walk_type_header, walk_type_parameter, Annotation,
-    AnnotationArgument, AnnotationDeclaration, AnnotationMember, AnnotationValue, ClassDeclaration,
-    ClassMember, CompilationUnit, ConstructorDeclaration, EnumConstant, EnumDeclaration,
-    FieldDeclaration, ImportDeclaration, InterfaceDeclaration, InterfaceMember, JavaType,
-    MethodDeclaration, ModuleDeclaration, ModuleDirective, PackageDeclaration, Parameter,
-    RecordComponent, RecordDeclaration, SourceSpan, TypeArgument, TypeDeclaration, TypeHeader,
-    TypeParameter,
+    walk_static_initializer_block, walk_type_argument, walk_type_declaration, walk_type_header,
+    walk_type_parameter, Annotation, AnnotationArgument, AnnotationDeclaration, AnnotationMember,
+    AnnotationValue, ClassDeclaration, ClassMember, CompilationUnit, ConstructorDeclaration,
+    EnumConstant, EnumDeclaration, FieldDeclaration, ImportDeclaration, InterfaceDeclaration,
+    InterfaceMember, JavaType, MethodDeclaration, ModuleDeclaration, ModuleDirective,
+    PackageDeclaration, Parameter, RecordComponent, RecordDeclaration, SourceSpan,
+    StaticInitializerBlock, TypeArgument, TypeDeclaration, TypeHeader, TypeParameter,
 };
 
 /// Options controlling optional details in structural AST output.
@@ -315,6 +315,14 @@ impl JavaVisitor for Printer<'_> {
         let _ = walk_constructor(self, node);
         self.close();
         ControlFlow::Continue(())
+    }
+
+    fn visit_static_initializer_block(&mut self, node: &StaticInitializerBlock) -> ControlFlow<()> {
+        self.line(
+            &format!("StaticInitializerBlock{}", self.fragment(Some(node.body))),
+            Some(node.span),
+        );
+        walk_static_initializer_block(self, node)
     }
 
     fn visit_parameter(&mut self, node: &Parameter) -> ControlFlow<()> {

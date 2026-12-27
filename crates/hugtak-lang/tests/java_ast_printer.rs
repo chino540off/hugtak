@@ -61,6 +61,26 @@ fn prints_modules_annotations_records_enums_and_nested_types() {
 }
 
 #[test]
+fn prints_static_initializer_blocks_with_optional_source_fragments() {
+    let source = "class Example { static { initialize(); } }";
+    let unit = parse(source).unwrap();
+
+    let tree = print_java_ast(&unit, JavaAstPrinterOptions::default());
+    assert!(tree.contains("StaticInitializerBlock"));
+    assert!(!tree.contains("source="));
+
+    let detailed = print_java_ast(
+        &unit,
+        JavaAstPrinterOptions {
+            show_spans: true,
+            show_source_fragments: true,
+        },
+    );
+    assert!(detailed.contains("StaticInitializerBlock source=\"{ initialize(); }\""));
+    assert!(detailed.contains(" @"));
+}
+
+#[test]
 fn span_and_source_fragment_options_are_independent() {
     let source = "class C { void f() { return; } }";
     let unit = parse(source).unwrap();
