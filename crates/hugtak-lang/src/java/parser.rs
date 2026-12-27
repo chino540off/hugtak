@@ -791,6 +791,7 @@ fn parse_block(pair: Pair<Rule>) -> BlockStatement {
             | Rule::try_with_resources_statement
             | Rule::try_statement
             | Rule::synchronized_statement
+            | Rule::switch_statement
             | Rule::empty_statement
             | Rule::expression_statement => statements.push(parse_statement(child)),
             _ => {}
@@ -838,7 +839,86 @@ fn parse_statement(pair: Pair<Rule>) -> Statement {
         Rule::synchronized_statement => {
             Statement::Synchronized(parse_synchronized_statement(pair))
         }
+        Rule::switch_statement => Statement::Switch(parse_switch_statement(pair)),
         _ => unreachable!("only supported statement rules are passed here"),
+    }
+}
+
+fn parse_switch_statement(pair: Pair<Rule>) -> SwitchStatement {
+    let source_span = span(&pair);
+    let mut selector = None;
+    let mut cases = Vec::new();
+    for child in pair.into_inner() {
+        match child.as_rule() {
+            Rule::condition_text => selector = Some(span(&child)),
+            Rule::switch_block => {
+                for group in child.into_inner() {
+                    if group.as_rule() == Rule::switch_group {
+                        cases.push(parse_switch_case(group));
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    SwitchStatement {
+        selector: selector.expect("switch statement has a selector"),
+        cases,
+        span: source_span,
+    }
+}
+
+fn parse_switch_case(pair: Pair<Rule>) -> SwitchCase {
+    let source_span = span(&pair);
+    let mut labels = Vec::new();
+    let mut statements = Vec::new();
+    for child in pair.into_inner() {
+        match child.as_rule() {
+            Rule::switch_label_rule | Rule::switch_label_colon => {
+                labels.push(parse_switch_label(child));
+            }
+            Rule::local_variable_declaration
+            | Rule::block
+            | Rule::labeled_statement
+            | Rule::break_statement
+            | Rule::continue_statement
+            | Rule::return_statement
+            | Rule::throw_statement
+            | Rule::assert_statement
+            | Rule::try_with_resources_statement
+            | Rule::try_statement
+            | Rule::synchronized_statement
+            | Rule::switch_statement
+            | Rule::if_statement
+            | Rule::while_statement
+            | Rule::do_while_statement
+            | Rule::enhanced_for_statement
+            | Rule::for_statement
+            | Rule::empty_statement
+            | Rule::expression_statement => statements.push(parse_statement(child)),
+            _ => {}
+        }
+    }
+    SwitchCase {
+        labels,
+        statements,
+        span: source_span,
+    }
+}
+
+fn parse_switch_label(pair: Pair<Rule>) -> SwitchLabel {
+    let source_span = span(&pair);
+    let is_default = pair.as_str().trim_start().starts_with("default");
+    let is_rule = pair.as_str().contains("->");
+    let expression = pair
+        .into_inner()
+        .find(|child| child.as_rule() == Rule::switch_label_text)
+        .map(|child| span(&child));
+    SwitchLabel {
+        expression,
+        is_default,
+        is_rule,
+        span: source_span,
     }
 }
 
@@ -983,6 +1063,7 @@ fn parse_labeled_statement(pair: Pair<Rule>) -> LabeledStatement {
             | Rule::try_with_resources_statement
             | Rule::try_statement
             | Rule::synchronized_statement
+            | Rule::switch_statement
             | Rule::empty_statement
             | Rule::expression_statement => statement = Some(Box::new(parse_statement(child))),
             _ => {}
@@ -1027,6 +1108,7 @@ fn parse_for_statement(pair: Pair<Rule>) -> ForStatement {
             | Rule::try_with_resources_statement
             | Rule::try_statement
             | Rule::synchronized_statement
+            | Rule::switch_statement
             | Rule::empty_statement
             | Rule::expression_statement => body = Some(Box::new(parse_statement(child))),
             _ => {}
@@ -1065,6 +1147,7 @@ fn parse_enhanced_for_statement(pair: Pair<Rule>) -> EnhancedForStatement {
             | Rule::try_with_resources_statement
             | Rule::try_statement
             | Rule::synchronized_statement
+            | Rule::switch_statement
             | Rule::empty_statement
             | Rule::expression_statement => body = Some(Box::new(parse_statement(child))),
             _ => {}
@@ -1100,6 +1183,7 @@ fn parse_while_statement(pair: Pair<Rule>) -> WhileStatement {
             | Rule::try_with_resources_statement
             | Rule::try_statement
             | Rule::synchronized_statement
+            | Rule::switch_statement
             | Rule::empty_statement
             | Rule::expression_statement => body = Some(Box::new(parse_statement(child))),
             _ => {}
@@ -1134,6 +1218,7 @@ fn parse_do_while_statement(pair: Pair<Rule>) -> DoWhileStatement {
             | Rule::try_with_resources_statement
             | Rule::try_statement
             | Rule::synchronized_statement
+            | Rule::switch_statement
             | Rule::empty_statement
             | Rule::expression_statement => body = Some(Box::new(parse_statement(child))),
             _ => {}
@@ -1168,6 +1253,7 @@ fn parse_if_statement(pair: Pair<Rule>) -> IfStatement {
             | Rule::try_with_resources_statement
             | Rule::try_statement
             | Rule::synchronized_statement
+            | Rule::switch_statement
             | Rule::empty_statement
             | Rule::expression_statement => branches.push(Box::new(parse_statement(child))),
             _ => {}

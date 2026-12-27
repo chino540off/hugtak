@@ -11,7 +11,8 @@ use super::{
     AnnotationValue, BlockStatement, ClassDeclaration, ClassMember, CompilationUnit,
     DoWhileStatement, EmptyStatement, EnhancedForStatement, ExpressionStatement, ForStatement,
     AssertStatement, CatchClause, IfStatement, JumpStatement, LabeledStatement,
-    LocalVariableDeclaration, ReturnStatement, ThrowStatement, SynchronizedStatement, TryStatement,
+    LocalVariableDeclaration, ReturnStatement, ThrowStatement, SynchronizedStatement,
+    SwitchCase, SwitchLabel, SwitchStatement, TryStatement,
     WhileStatement,
     VariableDeclarator,
     ConstructorDeclaration, EnumConstant, EnumDeclaration, FieldDeclaration, ImportDeclaration,
@@ -149,6 +150,27 @@ pub trait JavaVisitor {
         Self: Sized,
     {
         walk_block_statement(self, node)
+    }
+
+    fn visit_switch_statement(&mut self, node: &SwitchStatement) -> ControlFlow<Self::Break>
+    where
+        Self: Sized,
+    {
+        walk_switch_statement(self, node)
+    }
+
+    fn visit_switch_case(&mut self, node: &SwitchCase) -> ControlFlow<Self::Break>
+    where
+        Self: Sized,
+    {
+        walk_switch_case(self, node)
+    }
+
+    fn visit_switch_label(&mut self, node: &SwitchLabel) -> ControlFlow<Self::Break>
+    where
+        Self: Sized,
+    {
+        walk_switch_label(self, node)
     }
 
     fn visit_synchronized_statement(
@@ -615,7 +637,38 @@ pub fn walk_statement<V: JavaVisitor>(v: &mut V, n: &Statement) -> ControlFlow<V
         Statement::Assert(value) => v.visit_assert_statement(value),
         Statement::Try(value) => v.visit_try_statement(value),
         Statement::Synchronized(value) => v.visit_synchronized_statement(value),
+        Statement::Switch(value) => v.visit_switch_statement(value),
     }
+}
+
+pub fn walk_switch_statement<V: JavaVisitor>(
+    v: &mut V,
+    n: &SwitchStatement,
+) -> ControlFlow<V::Break> {
+    for case in &n.cases {
+        v.visit_switch_case(case)?;
+    }
+    ControlFlow::Continue(())
+}
+
+pub fn walk_switch_case<V: JavaVisitor>(
+    v: &mut V,
+    n: &SwitchCase,
+) -> ControlFlow<V::Break> {
+    for label in &n.labels {
+        v.visit_switch_label(label)?;
+    }
+    for statement in &n.statements {
+        v.visit_statement(statement)?;
+    }
+    ControlFlow::Continue(())
+}
+
+pub fn walk_switch_label<V: JavaVisitor>(
+    _v: &mut V,
+    _n: &SwitchLabel,
+) -> ControlFlow<V::Break> {
+    ControlFlow::Continue(())
 }
 
 pub fn walk_synchronized_statement<V: JavaVisitor>(

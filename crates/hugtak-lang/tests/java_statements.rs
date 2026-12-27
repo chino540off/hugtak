@@ -3,7 +3,8 @@
 use std::ops::ControlFlow;
 
 use hugtak_lang::java::{
-    parse, print_java_ast, walk_compilation_unit, BlockStatement, ClassMember,
+    parse, print_java_ast, walk_block_statement, walk_compilation_unit, walk_statement,
+    BlockStatement, ClassMember,
     JavaAstPrinterOptions, JavaVisitor, LocalVariableDeclaration, Statement,
 };
 
@@ -30,12 +31,13 @@ fn parses_method_blocks_and_nested_blocks_with_original_spans() {
         Statement::Block(block) => block,
         _ => panic!("expected nested block"),
     };
-    assert_eq!(outer.statements.len(), 1);
-    let inner = match &outer.statements[0] {
+    assert_eq!(outer.statements.len(), 2);
+    let inner = match &outer.statements[1] {
         Statement::Block(block) => block,
         _ => panic!("expected nested block"),
     };
-    assert!(inner.statements.is_empty());
+    assert_eq!(inner.statements.len(), 1);
+    assert!(matches!(inner.statements[0], Statement::Expression(_)));
     assert_eq!(inner.span.as_str(source), "{ value++; }");
 }
 
@@ -514,4 +516,110 @@ fn structural_printer_includes_synchronized_statements() {
     let unit = parse("class Example { void run() { synchronized (lock) { work(); } } }").unwrap();
     let output = print_java_ast(&unit, JavaAstPrinterOptions::default());
     assert!(output.contains("SynchronizedStatement"));
+}
+
+#[test]
+fn parses_switch_statement_colon_groups_and_arrow_rules() {
+    let source = "class Example { void run() { switch (value) { case 1: case 2: work(); break; case 3 -> { other(); } default -> fallback(); } } }";
+    let unit = parse(source).unwrap();
+    let hugtak_lang::java::TypeDeclaration::Class(class) = &unit.types[0] else {
+        panic!("expected class declaration");
+    };
+    let ClassMember::Method(method) = &class.members[0] else {
+        panic!("expected method declaration");
+    };
+    let hugtak_lang::java::Statement::Switch(statement) =
+        &method.body_ast.as_ref().unwrap().statements[0]
+    else {
+        panic!("expected switch statement");
+    };
+
+    assert_eq!(statement.selector.as_str(source).trim(), "value");
+    assert_eq!(statement.cases.len(), 3);
+    assert_eq!(statement.cases[0].labels.len(), 2);
+    assert!(statement.cases[0].labels.iter().all(|label| !label.is_rule));
+    assert!(statement.cases[1].labels[0].is_rule);
+    assert!(statement.cases[2].labels[0].is_default);
+    assert!(statement.cases[2].labels[0].is_rule);
+}
+
+#[test]
+fn structural_printer_includes_switch_cases_and_labels() {
+    let unit = parse("class Example { void run() { switch (value) { case 1: work(); default -> done(); } } }").unwrap();
+    let output = print_java_ast(&unit, JavaAstPrinterOptions::default());
+    assert!(output.contains("SwitchStatement"));
+    assert!(output.contains("SwitchCase"));
+    assert!(output.contains("SwitchLabel"));
+}
+
+#[test]
+fn rejects_switch_rules_without_a_body() {
+    assert!(parse("class Example { void run() { switch (value) { case 1 -> } } }").is_err());
+}
+
+#[test]
+fn rejects_incomplete_control_statements() {
+    for source in [
+        "class Example { void run() { if (ready) } }",
+        "class Example { void run() { while (ready) } }",
+        "class Example { void run() { for (;;) } }",
+        "class Example { void run() { try { work(); } catch (Error error) } }",
+        "class Example { void run() { return value } }",
+    ] {
+        assert!(parse(source).is_err(), "unexpectedly accepted {source:?}");
+    }
+}
+
+#[derive(Default)]
+struct StatementRecorder(Vec<&'static str>);
+
+impl JavaVisitor for StatementRecorder {
+    type Break = ();
+
+    fn visit_statement(&mut self, node: &Statement) -> ControlFlow<()> {
+        self.0.push(match node {
+            Statement::Block(_) => "block",
+            Statement::LocalVariableDeclaration(_) => "local",
+            Statement::Empty(_) => "empty",
+            Statement::Expression(_) => "expression",
+            Statement::If(_) => "if",
+            Statement::While(_) => "while",
+            Statement::DoWhile(_) => "do-while",
+            Statement::For(_) => "for",
+            Statement::EnhancedFor(_) => "enhanced-for",
+            Statement::Break(_) => "break",
+            Statement::Continue(_) => "continue",
+            Statement::Labeled(_) => "labeled",
+            Statement::Return(_) => "return",
+            Statement::Throw(_) => "throw",
+            Statement::Assert(_) => "assert",
+            Statement::Try(_) => "try",
+            Statement::Synchronized(_) => "synchronized",
+            Statement::Switch(_) => "switch",
+        });
+        walk_statement(self, node)
+    }
+}
+
+#[test]
+fn visitor_traverses_nested_statements_in_source_order() {
+    let unit = parse(
+        "class Example { void run() { if (ready) while (active) break; else for (;;) continue; } }",
+    )
+    .unwrap();
+    let hugtak_lang::java::TypeDeclaration::Class(class) = &unit.types[0] else {
+        panic!("expected class declaration");
+    };
+    let ClassMember::Method(method) = &class.members[0] else {
+        panic!("expected method declaration");
+    };
+
+    let mut recorder = StatementRecorder::default();
+    let result = walk_block_statement(
+        &mut recorder,
+        method.body_ast.as_ref().expect("method body AST"),
+    );
+
+    assert_eq!(result, ControlFlow::Continue(()));
+    assert_eq!(recorder.0, ["if", "while", "break", "for", "continue"]);
 }

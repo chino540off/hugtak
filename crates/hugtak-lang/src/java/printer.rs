@@ -10,7 +10,8 @@ use super::visitor::JavaVisitor;
 use super::{
     walk_annotation, walk_annotation_argument, walk_annotation_expression, walk_annotation_member,
     walk_annotation_value, walk_block_statement, walk_empty_statement,
-    walk_expression_statement, walk_synchronized_statement, walk_try_statement, walk_catch_clause,
+    walk_expression_statement, walk_switch_statement, walk_switch_case, walk_switch_label,
+    walk_synchronized_statement, walk_try_statement, walk_catch_clause,
     walk_return_statement,
     walk_throw_statement,
     walk_assert_statement, walk_jump_statement, walk_labeled_statement,
@@ -26,7 +27,7 @@ use super::{
     AnnotationValue, BlockStatement, ClassDeclaration, ClassMember, CompilationUnit,
     DoWhileStatement, EmptyStatement, EnhancedForStatement, ExpressionStatement, ForStatement,
     AssertStatement, CatchClause, IfStatement, JumpStatement, LabeledStatement, ReturnStatement,
-    ThrowStatement, SynchronizedStatement, TryStatement,
+    SwitchCase, SwitchLabel, SwitchStatement, ThrowStatement, SynchronizedStatement, TryStatement,
     ConstructorDeclaration, EnumConstant, EnumDeclaration, FieldDeclaration, ImportDeclaration,
     InstanceInitializerBlock, InterfaceDeclaration, InterfaceMember, JavaType, LocalVariableDeclaration,
     MethodDeclaration,
@@ -337,6 +338,36 @@ impl JavaVisitor for Printer<'_> {
         let _ = walk_block_statement(self, node);
         self.close();
         ControlFlow::Continue(())
+    }
+
+    fn visit_switch_statement(&mut self, node: &SwitchStatement) -> ControlFlow<()> {
+        self.open(
+            &format!("SwitchStatement{}", self.fragment(Some(node.selector))),
+            Some(node.span),
+        );
+        let _ = walk_switch_statement(self, node);
+        self.close();
+        ControlFlow::Continue(())
+    }
+
+    fn visit_switch_case(&mut self, node: &SwitchCase) -> ControlFlow<()> {
+        self.open("SwitchCase", Some(node.span));
+        let _ = walk_switch_case(self, node);
+        self.close();
+        ControlFlow::Continue(())
+    }
+
+    fn visit_switch_label(&mut self, node: &SwitchLabel) -> ControlFlow<()> {
+        self.line(
+            &format!(
+                "SwitchLabel default={} rule={}{}",
+                node.is_default,
+                node.is_rule,
+                self.fragment(node.expression)
+            ),
+            Some(node.span),
+        );
+        walk_switch_label(self, node)
     }
 
     fn visit_synchronized_statement(

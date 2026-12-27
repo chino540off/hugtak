@@ -148,6 +148,29 @@ pub enum Statement {
     Assert(AssertStatement),
     Try(TryStatement),
     Synchronized(SynchronizedStatement),
+    Switch(SwitchStatement),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SwitchStatement {
+    pub selector: SourceSpan,
+    pub cases: Vec<SwitchCase>,
+    pub span: SourceSpan,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SwitchCase {
+    pub labels: Vec<SwitchLabel>,
+    pub statements: Vec<Statement>,
+    pub span: SourceSpan,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SwitchLabel {
+    pub expression: Option<SourceSpan>,
+    pub is_default: bool,
+    pub is_rule: bool,
+    pub span: SourceSpan,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
