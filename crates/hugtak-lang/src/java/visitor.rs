@@ -1,0 +1,492 @@
+//! Visitor API and default traversal for the Java syntax tree.
+//!
+//! The walking helpers follow owned AST edges in source order. Source-backed
+//! regions such as method bodies, annotation expressions, and enum arguments
+//! remain opaque spans and are deliberately not interpreted as AST children.
+
+use std::ops::ControlFlow;
+
+use super::{
+    Annotation, AnnotationArgument, AnnotationDeclaration, AnnotationMember, AnnotationValue,
+    ClassDeclaration, ClassMember, CompilationUnit, ConstructorDeclaration, EnumConstant,
+    EnumDeclaration, FieldDeclaration, ImportDeclaration, InterfaceDeclaration, InterfaceMember,
+    JavaType, MethodDeclaration, ModuleDeclaration, ModuleDirective, PackageDeclaration, Parameter,
+    RecordComponent, RecordDeclaration, TypeArgument, TypeDeclaration, TypeHeader, TypeParameter,
+};
+
+/// Visits nodes in a Java AST.
+///
+/// Override the callbacks of interest. By default, each callback delegates to
+/// its corresponding `walk_*` helper, recursively visiting owned children.
+/// Return `ControlFlow::Break` to stop traversal immediately.
+pub trait JavaVisitor {
+    type Break;
+
+    fn visit_compilation_unit(&mut self, node: &CompilationUnit) -> ControlFlow<Self::Break>
+    where
+        Self: Sized,
+    {
+        walk_compilation_unit(self, node)
+    }
+
+    fn visit_package(&mut self, node: &PackageDeclaration) -> ControlFlow<Self::Break>
+    where
+        Self: Sized,
+    {
+        walk_package(self, node)
+    }
+
+    fn visit_import(&mut self, _node: &ImportDeclaration) -> ControlFlow<Self::Break>
+    where
+        Self: Sized,
+    {
+        ControlFlow::Continue(())
+    }
+
+    fn visit_module(&mut self, node: &ModuleDeclaration) -> ControlFlow<Self::Break>
+    where
+        Self: Sized,
+    {
+        walk_module(self, node)
+    }
+
+    fn visit_module_directive(&mut self, _node: &ModuleDirective) -> ControlFlow<Self::Break>
+    where
+        Self: Sized,
+    {
+        ControlFlow::Continue(())
+    }
+
+    fn visit_type_declaration(&mut self, node: &TypeDeclaration) -> ControlFlow<Self::Break>
+    where
+        Self: Sized,
+    {
+        walk_type_declaration(self, node)
+    }
+
+    fn visit_class(&mut self, node: &ClassDeclaration) -> ControlFlow<Self::Break>
+    where
+        Self: Sized,
+    {
+        walk_class(self, node)
+    }
+
+    fn visit_interface(&mut self, node: &InterfaceDeclaration) -> ControlFlow<Self::Break>
+    where
+        Self: Sized,
+    {
+        walk_interface(self, node)
+    }
+
+    fn visit_enum(&mut self, node: &EnumDeclaration) -> ControlFlow<Self::Break>
+    where
+        Self: Sized,
+    {
+        walk_enum(self, node)
+    }
+
+    fn visit_record(&mut self, node: &RecordDeclaration) -> ControlFlow<Self::Break>
+    where
+        Self: Sized,
+    {
+        walk_record(self, node)
+    }
+
+    fn visit_annotation_declaration(
+        &mut self,
+        node: &AnnotationDeclaration,
+    ) -> ControlFlow<Self::Break>
+    where
+        Self: Sized,
+    {
+        walk_annotation_declaration(self, node)
+    }
+
+    fn visit_class_member(&mut self, node: &ClassMember) -> ControlFlow<Self::Break>
+    where
+        Self: Sized,
+    {
+        walk_class_member(self, node)
+    }
+
+    fn visit_interface_member(&mut self, node: &InterfaceMember) -> ControlFlow<Self::Break>
+    where
+        Self: Sized,
+    {
+        walk_interface_member(self, node)
+    }
+
+    fn visit_field(&mut self, node: &FieldDeclaration) -> ControlFlow<Self::Break>
+    where
+        Self: Sized,
+    {
+        walk_field(self, node)
+    }
+
+    fn visit_method(&mut self, node: &MethodDeclaration) -> ControlFlow<Self::Break>
+    where
+        Self: Sized,
+    {
+        walk_method(self, node)
+    }
+
+    fn visit_constructor(&mut self, node: &ConstructorDeclaration) -> ControlFlow<Self::Break>
+    where
+        Self: Sized,
+    {
+        walk_constructor(self, node)
+    }
+
+    fn visit_parameter(&mut self, node: &Parameter) -> ControlFlow<Self::Break>
+    where
+        Self: Sized,
+    {
+        walk_parameter(self, node)
+    }
+
+    fn visit_type_header(&mut self, node: &TypeHeader) -> ControlFlow<Self::Break>
+    where
+        Self: Sized,
+    {
+        walk_type_header(self, node)
+    }
+
+    fn visit_java_type(&mut self, node: &JavaType) -> ControlFlow<Self::Break>
+    where
+        Self: Sized,
+    {
+        walk_java_type(self, node)
+    }
+
+    fn visit_type_argument(&mut self, node: &TypeArgument) -> ControlFlow<Self::Break>
+    where
+        Self: Sized,
+    {
+        walk_type_argument(self, node)
+    }
+
+    fn visit_type_parameter(&mut self, node: &TypeParameter) -> ControlFlow<Self::Break>
+    where
+        Self: Sized,
+    {
+        walk_type_parameter(self, node)
+    }
+
+    fn visit_annotation(&mut self, node: &Annotation) -> ControlFlow<Self::Break>
+    where
+        Self: Sized,
+    {
+        walk_annotation(self, node)
+    }
+
+    fn visit_annotation_argument(&mut self, node: &AnnotationArgument) -> ControlFlow<Self::Break>
+    where
+        Self: Sized,
+    {
+        walk_annotation_argument(self, node)
+    }
+
+    fn visit_annotation_value(&mut self, node: &AnnotationValue) -> ControlFlow<Self::Break>
+    where
+        Self: Sized,
+    {
+        walk_annotation_value(self, node)
+    }
+
+    fn visit_enum_constant(&mut self, node: &EnumConstant) -> ControlFlow<Self::Break>
+    where
+        Self: Sized,
+    {
+        walk_enum_constant(self, node)
+    }
+
+    fn visit_record_component(&mut self, node: &RecordComponent) -> ControlFlow<Self::Break>
+    where
+        Self: Sized,
+    {
+        walk_record_component(self, node)
+    }
+
+    fn visit_annotation_member(&mut self, node: &AnnotationMember) -> ControlFlow<Self::Break>
+    where
+        Self: Sized,
+    {
+        walk_annotation_member(self, node)
+    }
+}
+
+/// Starts a depth-first traversal at a compilation unit.
+pub fn walk_compilation_unit<V: JavaVisitor>(
+    v: &mut V,
+    n: &CompilationUnit,
+) -> ControlFlow<V::Break> {
+    if let Some(package) = &n.package {
+        v.visit_package(package)?;
+    }
+    for import in &n.imports {
+        v.visit_import(import)?;
+    }
+    if let Some(module) = &n.module {
+        v.visit_module(module)?;
+    }
+    for ty in &n.types {
+        v.visit_type_declaration(ty)?;
+    }
+    ControlFlow::Continue(())
+}
+
+pub fn walk_package<V: JavaVisitor>(v: &mut V, n: &PackageDeclaration) -> ControlFlow<V::Break> {
+    walk_annotations(v, &n.annotations)
+}
+
+pub fn walk_module<V: JavaVisitor>(v: &mut V, n: &ModuleDeclaration) -> ControlFlow<V::Break> {
+    walk_annotations(v, &n.annotations)?;
+    for directive in &n.directives {
+        v.visit_module_directive(directive)?;
+    }
+    ControlFlow::Continue(())
+}
+
+pub fn walk_type_declaration<V: JavaVisitor>(
+    v: &mut V,
+    n: &TypeDeclaration,
+) -> ControlFlow<V::Break> {
+    match n {
+        TypeDeclaration::Class(value) => v.visit_class(value),
+        TypeDeclaration::Interface(value) => v.visit_interface(value),
+        TypeDeclaration::Enum(value) => v.visit_enum(value),
+        TypeDeclaration::Record(value) => v.visit_record(value),
+        TypeDeclaration::Annotation(value) => v.visit_annotation_declaration(value),
+    }
+}
+
+pub fn walk_class<V: JavaVisitor>(v: &mut V, n: &ClassDeclaration) -> ControlFlow<V::Break> {
+    walk_annotations(v, &n.annotations)?;
+    walk_type_parameters(v, &n.type_parameters)?;
+    walk_types(v, &n.extends)?;
+    walk_types(v, &n.implements)?;
+    walk_types(v, &n.permits)?;
+    for member in &n.members {
+        v.visit_class_member(member)?;
+    }
+    ControlFlow::Continue(())
+}
+
+pub fn walk_interface<V: JavaVisitor>(
+    v: &mut V,
+    n: &InterfaceDeclaration,
+) -> ControlFlow<V::Break> {
+    v.visit_type_header(&n.header)?;
+    for member in &n.members {
+        v.visit_interface_member(member)?;
+    }
+    ControlFlow::Continue(())
+}
+
+pub fn walk_enum<V: JavaVisitor>(v: &mut V, n: &EnumDeclaration) -> ControlFlow<V::Break> {
+    v.visit_type_header(&n.header)?;
+    for constant in &n.constants {
+        v.visit_enum_constant(constant)?;
+    }
+    for member in &n.members {
+        v.visit_class_member(member)?;
+    }
+    ControlFlow::Continue(())
+}
+
+pub fn walk_record<V: JavaVisitor>(v: &mut V, n: &RecordDeclaration) -> ControlFlow<V::Break> {
+    v.visit_type_header(&n.header)?;
+    for component in &n.components {
+        v.visit_record_component(component)?;
+    }
+    for member in &n.members {
+        v.visit_class_member(member)?;
+    }
+    ControlFlow::Continue(())
+}
+
+pub fn walk_annotation_declaration<V: JavaVisitor>(
+    v: &mut V,
+    n: &AnnotationDeclaration,
+) -> ControlFlow<V::Break> {
+    v.visit_type_header(&n.header)?;
+    for member in &n.members {
+        v.visit_annotation_member(member)?;
+    }
+    ControlFlow::Continue(())
+}
+
+pub fn walk_class_member<V: JavaVisitor>(v: &mut V, n: &ClassMember) -> ControlFlow<V::Break> {
+    match n {
+        ClassMember::Field(value) => v.visit_field(value),
+        ClassMember::Method(value) => v.visit_method(value),
+        ClassMember::Constructor(value) => v.visit_constructor(value),
+        ClassMember::NestedType(value) => v.visit_type_declaration(value),
+    }
+}
+
+pub fn walk_interface_member<V: JavaVisitor>(
+    v: &mut V,
+    n: &InterfaceMember,
+) -> ControlFlow<V::Break> {
+    match n {
+        InterfaceMember::Field(value) => v.visit_field(value),
+        InterfaceMember::Method(value) => v.visit_method(value),
+        InterfaceMember::NestedType(value) => v.visit_type_declaration(value),
+    }
+}
+
+pub fn walk_field<V: JavaVisitor>(v: &mut V, n: &FieldDeclaration) -> ControlFlow<V::Break> {
+    walk_annotations(v, &n.annotations)?;
+    v.visit_java_type(&n.ty)
+}
+
+pub fn walk_method<V: JavaVisitor>(v: &mut V, n: &MethodDeclaration) -> ControlFlow<V::Break> {
+    walk_annotations(v, &n.annotations)?;
+    walk_type_parameters(v, &n.type_parameters)?;
+    v.visit_java_type(&n.return_ty)?;
+    for parameter in &n.parameters {
+        v.visit_parameter(parameter)?;
+    }
+    walk_types(v, &n.throws)
+}
+
+pub fn walk_constructor<V: JavaVisitor>(
+    v: &mut V,
+    n: &ConstructorDeclaration,
+) -> ControlFlow<V::Break> {
+    walk_annotations(v, &n.annotations)?;
+    walk_type_parameters(v, &n.type_parameters)?;
+    for parameter in &n.parameters {
+        v.visit_parameter(parameter)?;
+    }
+    walk_types(v, &n.throws)
+}
+
+pub fn walk_parameter<V: JavaVisitor>(v: &mut V, n: &Parameter) -> ControlFlow<V::Break> {
+    walk_annotations(v, &n.annotations)?;
+    v.visit_java_type(&n.ty)
+}
+
+pub fn walk_type_header<V: JavaVisitor>(v: &mut V, n: &TypeHeader) -> ControlFlow<V::Break> {
+    walk_annotations(v, &n.annotations)?;
+    walk_type_parameters(v, &n.type_parameters)?;
+    walk_types(v, &n.extends)?;
+    walk_types(v, &n.implements)?;
+    walk_types(v, &n.permits)
+}
+
+pub fn walk_java_type<V: JavaVisitor>(v: &mut V, n: &JavaType) -> ControlFlow<V::Break> {
+    walk_annotations(v, &n.annotations)?;
+    for dimension in &n.array_annotations {
+        walk_annotations(v, dimension)?;
+    }
+    for argument in &n.arguments {
+        v.visit_type_argument(argument)?;
+    }
+    ControlFlow::Continue(())
+}
+
+pub fn walk_type_argument<V: JavaVisitor>(v: &mut V, n: &TypeArgument) -> ControlFlow<V::Break> {
+    match n {
+        TypeArgument::Type(value) => v.visit_java_type(value),
+        TypeArgument::Wildcard {
+            upper_bound,
+            lower_bound,
+            annotations,
+            ..
+        } => {
+            walk_annotations(v, annotations)?;
+            if let Some(value) = upper_bound {
+                v.visit_java_type(value)?;
+            }
+            if let Some(value) = lower_bound {
+                v.visit_java_type(value)?;
+            }
+            ControlFlow::Continue(())
+        }
+    }
+}
+
+pub fn walk_type_parameter<V: JavaVisitor>(v: &mut V, n: &TypeParameter) -> ControlFlow<V::Break> {
+    walk_annotations(v, &n.annotations)?;
+    walk_types(v, &n.bounds)
+}
+
+pub fn walk_annotation<V: JavaVisitor>(v: &mut V, n: &Annotation) -> ControlFlow<V::Break> {
+    for argument in &n.values {
+        v.visit_annotation_argument(argument)?;
+    }
+    ControlFlow::Continue(())
+}
+
+pub fn walk_annotation_argument<V: JavaVisitor>(
+    v: &mut V,
+    n: &AnnotationArgument,
+) -> ControlFlow<V::Break> {
+    v.visit_annotation_value(&n.value)
+}
+
+pub fn walk_annotation_value<V: JavaVisitor>(
+    v: &mut V,
+    n: &AnnotationValue,
+) -> ControlFlow<V::Break> {
+    match n {
+        AnnotationValue::Annotation(value) => v.visit_annotation(value),
+        AnnotationValue::Array(values) => {
+            for value in values {
+                v.visit_annotation_value(value)?;
+            }
+            ControlFlow::Continue(())
+        }
+        AnnotationValue::Expression(_) => ControlFlow::Continue(()),
+    }
+}
+
+pub fn walk_enum_constant<V: JavaVisitor>(v: &mut V, n: &EnumConstant) -> ControlFlow<V::Break> {
+    walk_annotations(v, &n.annotations)?;
+    for member in &n.members {
+        v.visit_class_member(member)?;
+    }
+    ControlFlow::Continue(())
+}
+
+pub fn walk_record_component<V: JavaVisitor>(
+    v: &mut V,
+    n: &RecordComponent,
+) -> ControlFlow<V::Break> {
+    walk_annotations(v, &n.annotations)?;
+    v.visit_java_type(&n.ty)
+}
+
+pub fn walk_annotation_member<V: JavaVisitor>(
+    v: &mut V,
+    n: &AnnotationMember,
+) -> ControlFlow<V::Break> {
+    walk_annotations(v, &n.annotations)?;
+    v.visit_java_type(&n.return_type)
+}
+
+fn walk_annotations<V: JavaVisitor>(v: &mut V, values: &[Annotation]) -> ControlFlow<V::Break> {
+    for value in values {
+        v.visit_annotation(value)?;
+    }
+    ControlFlow::Continue(())
+}
+
+fn walk_types<V: JavaVisitor>(v: &mut V, values: &[JavaType]) -> ControlFlow<V::Break> {
+    for value in values {
+        v.visit_java_type(value)?;
+    }
+    ControlFlow::Continue(())
+}
+
+fn walk_type_parameters<V: JavaVisitor>(
+    v: &mut V,
+    values: &[TypeParameter],
+) -> ControlFlow<V::Break> {
+    for value in values {
+        v.visit_type_parameter(value)?;
+    }
+    ControlFlow::Continue(())
+}
