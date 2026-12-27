@@ -20,7 +20,7 @@ type_decl = _{ class_decl | interface_decl | enum_decl | record_decl | annotatio
 class_decl = { annotation* ~ modifiers ~ "class" ~ identifier ~ type_parameters? ~ class_extends? ~ class_implements? ~ class_permits? ~ class_body }
 interface_decl = { annotation* ~ modifiers ~ "interface" ~ identifier ~ type_parameters? ~ interface_extends? ~ class_permits? ~ interface_body }
 enum_decl = { annotation* ~ modifiers ~ "enum" ~ identifier ~ enum_implements? ~ enum_body }
-record_decl = { annotation* ~ modifiers ~ "record" ~ identifier ~ type_parameters? ~ record_components ~ record_implements? ~ class_body }
+record_decl = { annotation* ~ modifiers ~ "record" ~ identifier ~ type_parameters? ~ record_components ~ record_implements? ~ record_body }
 annotation_decl = { annotation* ~ modifiers ~ "@" ~ "interface" ~ identifier ~ annotation_body }
 
 class_extends = { "extends" ~ type_name }
@@ -35,6 +35,8 @@ type_parameters = { "<" ~ type_parameter ~ ("," ~ type_parameter)* ~ ">" }
 type_parameter = { annotation* ~ identifier ~ ("extends" ~ type_name ~ ("&" ~ type_name)*)? }
 
 class_body = { "{" ~ class_member* ~ "}" }
+record_body = { "{" ~ record_member* ~ "}" }
+record_member = { static_initializer | annotation* ~ modifiers ~ (type_decl | compact_constructor_decl | constructor_decl | method_decl | field_decl | ";") }
 interface_body = { "{" ~ interface_member* ~ "}" }
 enum_body = { "{" ~ enum_constants? ~ (";" ~ class_member*)? ~ "}" }
 annotation_body = { "{" ~ annotation_member* ~ "}" }
@@ -45,8 +47,9 @@ enum_constant = { annotation* ~ identifier ~ enum_arguments? ~ class_body? }
 enum_arguments = { "(" ~ (!")" ~ ANY)* ~ ")" }
 annotation_member = { annotation* ~ type_name ~ identifier ~ "(" ~ ")" ~ ("default" ~ (!";" ~ ANY)*)? ~ ";" }
 
-class_member = { static_initializer | annotation* ~ modifiers ~ (type_decl | compact_constructor_decl | constructor_decl | method_decl | field_decl | ";") }
+class_member = { static_initializer | instance_initializer | annotation* ~ modifiers ~ (type_decl | compact_constructor_decl | constructor_decl | method_decl | field_decl | ";") }
 static_initializer = { "static" ~ block }
+instance_initializer = { block }
 compact_constructor_decl = { identifier ~ block }
 interface_member = { annotation* ~ modifiers ~ (type_decl | method_decl | field_decl | ";") }
 constructor_decl = { type_parameters? ~ identifier ~ formal_parameters ~ ("throws" ~ type_list)? ~ block }

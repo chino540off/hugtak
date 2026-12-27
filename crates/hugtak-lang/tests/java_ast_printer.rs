@@ -62,10 +62,11 @@ fn prints_modules_annotations_records_enums_and_nested_types() {
 
 #[test]
 fn prints_static_initializer_blocks_with_optional_source_fragments() {
-    let source = "class Example { static { initialize(); } }";
+    let source = "class Example { { initializeInstance(); } static { initializeStatic(); } }";
     let unit = parse(source).unwrap();
 
     let tree = print_java_ast(&unit, JavaAstPrinterOptions::default());
+    assert!(tree.contains("InstanceInitializerBlock"));
     assert!(tree.contains("StaticInitializerBlock"));
     assert!(!tree.contains("source="));
 
@@ -76,7 +77,8 @@ fn prints_static_initializer_blocks_with_optional_source_fragments() {
             show_source_fragments: true,
         },
     );
-    assert!(detailed.contains("StaticInitializerBlock source=\"{ initialize(); }\""));
+    assert!(detailed.contains("InstanceInitializerBlock source=\"{ initializeInstance(); }\""));
+    assert!(detailed.contains("StaticInitializerBlock source=\"{ initializeStatic(); }\""));
     assert!(detailed.contains(" @"));
 }
 

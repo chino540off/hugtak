@@ -250,10 +250,54 @@ fn parses_static_initializers_in_enum_and_record_bodies() {
 }
 
 #[test]
-fn rejects_instance_initializer_blocks_and_incomplete_static_initializers() {
-    assert!(parse("class Example { { int value = 1; } }").is_err());
+fn parses_instance_initializer_blocks_and_preserves_member_order() {
+    let source = "class Example { int before; { int first = 1; { int nested = 2; } } static { int second = 3; } void method() {} }";
+    let unit = parse(source).unwrap();
+    let TypeDeclaration::Class(class) = &unit.types[0] else {
+        panic!("expected class declaration");
+    };
+
+    assert_eq!(class.members.len(), 4);
+    assert!(matches!(&class.members[0], ClassMember::Field(field) if field.name == "before"));
+    let ClassMember::InstanceInitializer(instance) = &class.members[1] else {
+        panic!("expected instance initializer");
+    };
+    assert_eq!(
+        instance.body.as_str(&unit.source.text),
+        "{ int first = 1; { int nested = 2; } }"
+    );
+    assert_eq!(
+        instance.span.as_str(&unit.source.text),
+        "{ int first = 1; { int nested = 2; } }"
+    );
+    assert!(matches!(
+        &class.members[2],
+        ClassMember::StaticInitializer(_)
+    ));
+    assert!(matches!(&class.members[3], ClassMember::Method(method) if method.name == "method"));
+}
+
+#[test]
+fn parses_instance_initializers_in_enum_bodies_but_rejects_them_in_records() {
+    let unit = parse("enum State { READY; { initialize(); } }").unwrap();
+
+    let TypeDeclaration::Enum(enumeration) = &unit.types[0] else {
+        panic!("expected enum declaration");
+    };
+    assert!(matches!(
+        enumeration.members.as_slice(),
+        [ClassMember::InstanceInitializer(_)]
+    ));
+
+    assert!(parse("record Point(int x) { { initialize(); } }").is_err());
+}
+
+#[test]
+fn rejects_incomplete_initializers_and_interface_initializer_blocks() {
     assert!(parse("class Example { static {").is_err());
+    assert!(parse("class Example { {").is_err());
     assert!(parse("interface Example { static { } }").is_err());
+    assert!(parse("interface Example { { } }").is_err());
 }
 
 #[test]

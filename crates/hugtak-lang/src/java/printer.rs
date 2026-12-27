@@ -10,15 +10,16 @@ use super::visitor::JavaVisitor;
 use super::{
     walk_annotation, walk_annotation_argument, walk_annotation_expression, walk_annotation_member,
     walk_annotation_value, walk_class, walk_class_member, walk_constructor, walk_enum,
-    walk_enum_constant, walk_field, walk_interface, walk_interface_member, walk_java_type,
-    walk_method, walk_module, walk_package, walk_parameter, walk_record, walk_record_component,
-    walk_static_initializer_block, walk_type_argument, walk_type_declaration, walk_type_header,
-    walk_type_parameter, Annotation, AnnotationArgument, AnnotationDeclaration, AnnotationMember,
-    AnnotationValue, ClassDeclaration, ClassMember, CompilationUnit, ConstructorDeclaration,
-    EnumConstant, EnumDeclaration, FieldDeclaration, ImportDeclaration, InterfaceDeclaration,
-    InterfaceMember, JavaType, MethodDeclaration, ModuleDeclaration, ModuleDirective,
-    PackageDeclaration, Parameter, RecordComponent, RecordDeclaration, SourceSpan,
-    StaticInitializerBlock, TypeArgument, TypeDeclaration, TypeHeader, TypeParameter,
+    walk_enum_constant, walk_field, walk_instance_initializer_block, walk_interface,
+    walk_interface_member, walk_java_type, walk_method, walk_module, walk_package, walk_parameter,
+    walk_record, walk_record_component, walk_static_initializer_block, walk_type_argument,
+    walk_type_declaration, walk_type_header, walk_type_parameter, Annotation, AnnotationArgument,
+    AnnotationDeclaration, AnnotationMember, AnnotationValue, ClassDeclaration, ClassMember,
+    CompilationUnit, ConstructorDeclaration, EnumConstant, EnumDeclaration, FieldDeclaration,
+    ImportDeclaration, InstanceInitializerBlock, InterfaceDeclaration, InterfaceMember, JavaType,
+    MethodDeclaration, ModuleDeclaration, ModuleDirective, PackageDeclaration, Parameter,
+    RecordComponent, RecordDeclaration, SourceSpan, StaticInitializerBlock, TypeArgument,
+    TypeDeclaration, TypeHeader, TypeParameter,
 };
 
 /// Options controlling optional details in structural AST output.
@@ -323,6 +324,17 @@ impl JavaVisitor for Printer<'_> {
             Some(node.span),
         );
         walk_static_initializer_block(self, node)
+    }
+
+    fn visit_instance_initializer_block(
+        &mut self,
+        node: &InstanceInitializerBlock,
+    ) -> ControlFlow<()> {
+        self.line(
+            &format!("InstanceInitializerBlock{}", self.fragment(Some(node.body))),
+            Some(node.span),
+        );
+        walk_instance_initializer_block(self, node)
     }
 
     fn visit_parameter(&mut self, node: &Parameter) -> ControlFlow<()> {

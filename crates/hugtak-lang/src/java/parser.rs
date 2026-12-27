@@ -295,10 +295,10 @@ fn parse_type_declaration(pair: Pair<Rule>) -> TypeDeclaration {
                             .map(parse_record_component)
                             .collect()
                     }
-                    Rule::class_body => {
+                    Rule::record_body => {
                         members = child
                             .into_inner()
-                            .filter(|p| p.as_rule() == Rule::class_member)
+                            .filter(|p| p.as_rule() == Rule::record_member)
                             .flat_map(|p| parse_member(p).unwrap_or_default())
                             .collect();
                     }
@@ -554,6 +554,7 @@ fn parse_member(pair: Pair<Rule>) -> Option<Vec<ClassMember>> {
             | Rule::constructor_decl
             | Rule::compact_constructor_decl
             | Rule::static_initializer
+            | Rule::instance_initializer
             | Rule::class_decl
             | Rule::interface_decl
             | Rule::enum_decl
@@ -572,6 +573,18 @@ fn parse_member(pair: Pair<Rule>) -> Option<Vec<ClassMember>> {
                 .expect("static initializer has a block");
             Some(vec![ClassMember::StaticInitializer(
                 StaticInitializerBlock {
+                    body: span(&body),
+                    span: source_span,
+                },
+            )])
+        }
+        Rule::instance_initializer => {
+            let body = declaration
+                .into_inner()
+                .find(|child| child.as_rule() == Rule::block)
+                .expect("instance initializer has a block");
+            Some(vec![ClassMember::InstanceInitializer(
+                InstanceInitializerBlock {
                     body: span(&body),
                     span: source_span,
                 },
