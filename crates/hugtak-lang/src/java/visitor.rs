@@ -906,6 +906,20 @@ pub fn walk_annotation_expression<V: JavaVisitor>(
         | AnnotationExpressionKind::InstanceOf { expression, .. } => {
             v.visit_annotation_expression(expression)
         }
+        AnnotationExpressionKind::FieldAccess { receiver, .. } => {
+            v.visit_annotation_expression(receiver)
+        }
+        AnnotationExpressionKind::ArrayAccess { array, index } => {
+            v.visit_annotation_expression(array)?;
+            v.visit_annotation_expression(index)
+        }
+        AnnotationExpressionKind::MethodInvocation { callee, arguments } => {
+            v.visit_annotation_expression(callee)?;
+            for argument in arguments {
+                v.visit_annotation_expression(argument)?;
+            }
+            ControlFlow::Continue(())
+        }
         AnnotationExpressionKind::Literal(_) | AnnotationExpressionKind::Name(_) => {
             ControlFlow::Continue(())
         }

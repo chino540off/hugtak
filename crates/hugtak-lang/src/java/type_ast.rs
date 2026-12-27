@@ -106,6 +106,18 @@ pub enum AnnotationExpressionKind {
         type_name: String,
         pattern: Option<String>,
     },
+    FieldAccess {
+        receiver: Box<AnnotationExpression>,
+        name: String,
+    },
+    ArrayAccess {
+        array: Box<AnnotationExpression>,
+        index: Box<AnnotationExpression>,
+    },
+    MethodInvocation {
+        callee: Box<AnnotationExpression>,
+        arguments: Vec<AnnotationExpression>,
+    },
 }
 
 /// Common header information shared by Java type declarations.

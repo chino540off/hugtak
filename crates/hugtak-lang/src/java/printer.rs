@@ -770,6 +770,11 @@ impl JavaVisitor for Printer<'_> {
             } => {
                 format!("InstanceOfExpression type={type_name} pattern={pattern:?}")
             }
+            AnnotationExpressionKind::FieldAccess { name, .. } => {
+                format!("FieldAccess {name}")
+            }
+            AnnotationExpressionKind::ArrayAccess { .. } => "ArrayAccess".to_owned(),
+            AnnotationExpressionKind::MethodInvocation { .. } => "MethodInvocation".to_owned(),
         };
         self.open(&label, Some(node.span));
         let _ = walk_annotation_expression(self, node);

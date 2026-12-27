@@ -1568,7 +1568,7 @@ fn parse_expression_node(pair: Pair<Rule>) -> AnnotationExpression {
             span: source_span,
         },
         Rule::annotation_expression => parse_annotation_expression(pair),
-        Rule::conditional_expression => {
+        Rule::conditional_expression | Rule::java_conditional_expression => {
             let mut children = pair.into_inner();
             let condition = parse_expression_node(
                 children
@@ -1607,7 +1607,17 @@ fn parse_expression_node(pair: Pair<Rule>) -> AnnotationExpression {
         | Rule::relational_expression
         | Rule::shift_expression
         | Rule::additive_expression
-        | Rule::multiplicative_expression => parse_binary_expression(pair),
+        | Rule::multiplicative_expression
+        | Rule::java_logical_or_expression
+        | Rule::java_logical_and_expression
+        | Rule::java_bitwise_or_expression
+        | Rule::java_bitwise_xor_expression
+        | Rule::java_bitwise_and_expression
+        | Rule::java_equality_expression
+        | Rule::java_relational_expression
+        | Rule::java_shift_expression
+        | Rule::java_additive_expression
+        | Rule::java_multiplicative_expression => parse_binary_expression(pair),
         Rule::cast_expression => {
             let mut children = pair.into_inner();
             let type_name = children
@@ -1626,7 +1636,7 @@ fn parse_expression_node(pair: Pair<Rule>) -> AnnotationExpression {
                 span: source_span,
             }
         }
-        Rule::unary_expression => {
+        Rule::unary_expression | Rule::java_unary_expression => {
             let mut operators = Vec::new();
             let mut operand = None;
             for child in pair.into_inner() {
@@ -1647,6 +1657,92 @@ fn parse_expression_node(pair: Pair<Rule>) -> AnnotationExpression {
                 };
             }
             expression
+        }
+        Rule::java_primary_expression => {
+            let mut children = pair.into_inner();
+            let mut expression =
+                parse_expression_node(children.next().expect("primary expression has an atom"));
+            for suffix in children {
+                let suffix_span = expression_span(&suffix);
+                let node_span = SourceSpan {
+                    start: expression.span.start,
+                    end: suffix_span.end,
+                };
+                let suffix = suffix
+                    .into_inner()
+                    .next()
+                    .expect("primary suffix has a concrete form");
+                expression = match suffix.as_rule() {
+                    Rule::field_access_suffix => {
+                        let name = suffix.as_str().trim_start_matches('.').trim().to_owned();
+                        AnnotationExpression {
+                            kind: AnnotationExpressionKind::FieldAccess {
+                                receiver: Box::new(expression),
+                                name,
+                            },
+                            span: node_span,
+                        }
+                    }
+                    Rule::array_access_suffix => {
+                        let index = parse_expression_node(
+                            suffix
+                                .into_inner()
+                                .next()
+                                .expect("array access has an index"),
+                        );
+                        AnnotationExpression {
+                            kind: AnnotationExpressionKind::ArrayAccess {
+                                array: Box::new(expression),
+                                index: Box::new(index),
+                            },
+                            span: node_span,
+                        }
+                    }
+                    Rule::method_invocation_suffix => {
+                        let arguments = suffix
+                            .into_inner()
+                            .find(|child| child.as_rule() == Rule::argument_list)
+                            .map(|list| list.into_inner().map(parse_expression_node).collect())
+                            .unwrap_or_default();
+                        AnnotationExpression {
+                            kind: AnnotationExpressionKind::MethodInvocation {
+                                callee: Box::new(expression),
+                                arguments,
+                            },
+                            span: node_span,
+                        }
+                    }
+                    _ => unreachable!("unsupported Java primary suffix"),
+                };
+            }
+            expression
+        }
+        Rule::java_primary_atom => {
+            let child = pair.into_inner().next().expect("primary atom has a child");
+            match child.as_rule() {
+                Rule::literal => AnnotationExpression {
+                    kind: AnnotationExpressionKind::Literal(child.as_str().trim().to_owned()),
+                    span: expression_span(&child),
+                },
+                Rule::identifier => AnnotationExpression {
+                    kind: AnnotationExpressionKind::Name(child.as_str().to_owned()),
+                    span: expression_span(&child),
+                },
+                Rule::parenthesized_java_expression => {
+                    let child_span = expression_span(&child);
+                    let inner = child
+                        .into_inner()
+                        .next()
+                        .expect("parenthesized expression has a value");
+                    AnnotationExpression {
+                        kind: AnnotationExpressionKind::Parenthesized(Box::new(
+                            parse_expression_node(inner),
+                        )),
+                        span: child_span,
+                    }
+                }
+                _ => unreachable!("unsupported Java primary atom"),
+            }
         }
         Rule::primary_expression => {
             let child = pair

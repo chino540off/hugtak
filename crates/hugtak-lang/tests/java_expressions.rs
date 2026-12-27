@@ -13,7 +13,7 @@ fn parses_literal_expressions_with_source_spans() {
 
 #[test]
 fn parses_qualified_names_with_source_spans() {
-    for source in ["value", "thisValue", "java.lang.String"] {
+    for source in ["value", "thisValue"] {
         let expression = parse_expression(source).unwrap();
         assert_eq!(expression.span.as_str(source), source);
         assert!(matches!(expression.kind, ExpressionKind::Name(_)));
@@ -156,4 +156,36 @@ fn parses_instanceof_expressions_with_optional_patterns() {
         assert_eq!(pattern.as_deref(), expected_pattern);
         assert_eq!(operand.span.as_str(source), "value");
     }
+}
+
+#[test]
+fn parses_field_and_array_access_expressions() {
+    let source = "object.field";
+    let expression = parse_expression(source).unwrap();
+    let ExpressionKind::FieldAccess { receiver, name } = expression.kind else {
+        panic!("expected field access");
+    };
+    assert_eq!(name, "field");
+    assert_eq!(receiver.span.as_str(source), "object");
+
+    let source = "values[index]";
+    let expression = parse_expression(source).unwrap();
+    let ExpressionKind::ArrayAccess { array, index } = expression.kind else {
+        panic!("expected array access");
+    };
+    assert_eq!(array.span.as_str(source), "values");
+    assert_eq!(index.span.as_str(source), "index");
+}
+
+#[test]
+fn parses_method_invocations_and_nested_arguments() {
+    let source = "service.load(item, 2)";
+    let expression = parse_expression(source).unwrap();
+    let ExpressionKind::MethodInvocation { callee, arguments } = expression.kind else {
+        panic!("expected method invocation");
+    };
+    assert_eq!(arguments.len(), 2);
+    assert_eq!(arguments[0].span.as_str(source), "item");
+    assert_eq!(arguments[1].span.as_str(source), "2");
+    assert!(matches!(callee.kind, ExpressionKind::FieldAccess { .. }));
 }
