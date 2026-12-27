@@ -2,7 +2,7 @@
 
 use hugtak_lang::java::{
     parse, parse_with_options, ClassMember, JavaParserOptions, JavaSourceLevel, Modifier,
-    TypeDeclaration, Visibility,
+    TypeArgument, TypeDeclaration, Visibility,
 };
 
 const PERSON: &str = include_str!("corpus/java/person.java");
@@ -435,6 +435,52 @@ fn preserves_source_order_across_all_class_member_forms() {
     );
     assert!(matches!(&class.members[4], ClassMember::Method(method) if method.name == "method"));
     assert!(matches!(&class.members[5], ClassMember::NestedType(_)));
+}
+
+#[test]
+fn retains_complete_method_and_constructor_parameter_types() {
+    let source = r#"
+        class Example<T> {
+            Example(Example<T> this, java.util.List<? extends T> items, String[] names) {}
+            void method(Example<T> this, java.util.Map<String, ? super T>[]... values) {}
+        }
+    "#;
+    let unit = parse(source).unwrap();
+    let TypeDeclaration::Class(class) = &unit.types[0] else {
+        panic!("expected class declaration");
+    };
+
+    let ClassMember::Constructor(constructor) = &class.members[0] else {
+        panic!("expected constructor");
+    };
+    assert_eq!(constructor.receiver.as_ref().unwrap().ty.arguments.len(), 1);
+    let list = &constructor.parameters[0];
+    assert_eq!(list.ty.name, "java.util.List");
+    assert_eq!(list.ty.arguments.len(), 1);
+    assert_eq!(list.type_name, "java.util.List<? extends T>");
+    let TypeArgument::Wildcard { upper_bound, .. } = &list.ty.arguments[0] else {
+        panic!("expected an extends wildcard");
+    };
+    assert_eq!(upper_bound.as_ref().unwrap().name, "T");
+
+    let array = &constructor.parameters[1];
+    assert_eq!(array.ty.name, "String");
+    assert_eq!(array.ty.array_dimensions, 1);
+    assert!(!array.is_varargs);
+
+    let ClassMember::Method(method) = &class.members[1] else {
+        panic!("expected method");
+    };
+    assert_eq!(method.receiver.as_ref().unwrap().ty.arguments.len(), 1);
+    let varargs = &method.parameters[0];
+    assert!(varargs.is_varargs);
+    assert_eq!(varargs.ty.name, "java.util.Map");
+    assert_eq!(varargs.ty.array_dimensions, 1);
+    assert_eq!(varargs.ty.arguments.len(), 2);
+    let TypeArgument::Wildcard { lower_bound, .. } = &varargs.ty.arguments[1] else {
+        panic!("expected a super wildcard");
+    };
+    assert_eq!(lower_bound.as_ref().unwrap().name, "T");
 }
 
 #[test]
