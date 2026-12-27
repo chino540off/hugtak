@@ -5,10 +5,10 @@ line_comment = _{ "//" ~ (!"
 block_comment = _{ "/*" ~ (!"*/" ~ ANY)* ~ "*/" }
 
 compilation_unit = { SOI ~ (module_decl | package_decl? ~ import_decl* ~ type_decl*) ~ EOI }
-package_decl = { "package" ~ qualified_name ~ ";" }
+package_decl = { annotation* ~ "package" ~ qualified_name ~ ";" }
 import_decl = { "import" ~ "static"? ~ qualified_name ~ ("." ~ "*")? ~ ";" }
 
-module_decl = { "open"? ~ "module" ~ qualified_name ~ "{" ~ module_directive* ~ "}" }
+module_decl = { annotation* ~ "open"? ~ "module" ~ qualified_name ~ "{" ~ module_directive* ~ "}" }
 module_directive = { requires_directive | exports_directive | opens_directive | uses_directive | provides_directive }
 requires_directive = { "requires" ~ ("static" ~ "transitive"? | "transitive" ~ "static"?)? ~ qualified_name ~ ";" }
 exports_directive = { "exports" ~ qualified_name ~ ("to" ~ qualified_name ~ ("," ~ qualified_name)*)? ~ ";" }

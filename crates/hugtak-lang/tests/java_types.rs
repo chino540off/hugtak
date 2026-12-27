@@ -803,3 +803,82 @@ fn preserves_generic_declaration_spans_and_rejects_malformed_generics() {
         assert!(parse(invalid).is_err(), "unexpectedly accepted: {invalid}");
     }
 }
+
+#[test]
+fn preserves_annotations_on_package_and_module_declarations() {
+    let package_source = r#"
+        @PackageTag("api")
+        package com.example.api;
+
+        import java.util.List;
+        class Service {}
+    "#;
+    let package_unit = parse(package_source).expect("annotated package declarations should parse");
+    let package = package_unit
+        .package
+        .as_ref()
+        .expect("package should be present");
+    assert_eq!(package.name, "com.example.api");
+    assert_eq!(package.annotations.len(), 1);
+    assert_eq!(package.annotations[0].name, "PackageTag");
+    assert_eq!(
+        package.annotations[0]
+            .span
+            .as_str(&package_unit.source.text),
+        r#"@PackageTag("api")"#
+    );
+    assert_eq!(
+        package.span.as_str(&package_unit.source.text),
+        "@PackageTag(\"api\")\n        package com.example.api;"
+    );
+    assert_eq!(package_unit.imports.len(), 1);
+    assert_eq!(package_unit.types.len(), 1);
+
+    let module_source = r#"
+        @ModuleTag(value = "core", nested = @Nested)
+        open module com.example.core {
+            requires transitive java.sql;
+        }
+    "#;
+    let module_unit = parse(module_source).expect("annotated module declarations should parse");
+    let module = module_unit
+        .module
+        .as_ref()
+        .expect("module should be present");
+    assert_eq!(module.name, "com.example.core");
+    assert!(module.is_open);
+    assert_eq!(module.annotations.len(), 1);
+    assert_eq!(module.annotations[0].name, "ModuleTag");
+    assert_eq!(
+        module.annotations[0].span.as_str(&module_unit.source.text),
+        r#"@ModuleTag(value = "core", nested = @Nested)"#
+    );
+    assert_eq!(
+        module.span.as_str(&module_unit.source.text),
+        module_source.trim()
+    );
+    assert_eq!(module.directives.len(), 1);
+}
+
+#[test]
+fn accepts_type_annotations_after_package_declarations_and_rejects_misplacements() {
+    let unit = parse("package com.example; @PackageTag class Service {}")
+        .expect("type annotations after a package declaration are valid");
+    let class = match &unit.types[0] {
+        TypeDeclaration::Class(class) => class,
+        other => panic!("expected class declaration, got {other:?}"),
+    };
+    assert_eq!(class.annotations.len(), 1);
+    assert_eq!(class.annotations[0].name, "PackageTag");
+
+    assert!(parse("@ModuleTag package com.example; module com.example {}").is_err());
+}
+
+#[test]
+fn annotation_text_does_not_change_module_open_modifier() {
+    let source = r#"@Description("open module") module com.example.closed {}"#;
+    let unit = parse(source).expect("annotated regular module should parse");
+    let module = unit.module.expect("module should be present");
+    assert!(!module.is_open);
+    assert_eq!(module.annotations[0].name, "Description");
+}

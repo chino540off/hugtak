@@ -100,13 +100,18 @@ fn span(pair: &Pair<Rule>) -> SourceSpan {
 
 fn parse_package(pair: Pair<Rule>) -> PackageDeclaration {
     let source_span = span(&pair);
-    let name = pair
-        .into_inner()
-        .find(|p| p.as_rule() == Rule::qualified_name)
-        .map(|p| p.as_str().to_owned())
-        .unwrap_or_default();
+    let mut name = String::new();
+    let mut annotations = Vec::new();
+    for child in pair.into_inner() {
+        match child.as_rule() {
+            Rule::qualified_name => name = child.as_str().to_owned(),
+            Rule::annotation => annotations.push(parse_annotation(child)),
+            _ => {}
+        }
+    }
     PackageDeclaration {
         name,
+        annotations,
         span: source_span,
     }
 }
@@ -132,12 +137,16 @@ fn parse_import(pair: Pair<Rule>) -> ImportDeclaration {
 
 fn parse_module(pair: Pair<Rule>) -> ModuleDeclaration {
     let source_span = span(&pair);
-    let is_open = pair.as_str().trim_start().starts_with("open module");
+    let raw_source = pair.as_str();
+    let module_keyword = raw_source.rfind("module").unwrap_or(0);
+    let is_open = raw_source[..module_keyword].split_whitespace().last() == Some("open");
     let mut name = String::new();
+    let mut annotations = Vec::new();
     let mut directives = Vec::new();
     for child in pair.into_inner() {
         match child.as_rule() {
             Rule::qualified_name if name.is_empty() => name = child.as_str().to_owned(),
+            Rule::annotation => annotations.push(parse_annotation(child)),
             Rule::module_directive => {
                 let directive_span = span(&child);
                 let raw = child.as_str().to_owned();
@@ -188,6 +197,7 @@ fn parse_module(pair: Pair<Rule>) -> ModuleDeclaration {
     ModuleDeclaration {
         name,
         is_open,
+        annotations,
         directives,
         span: source_span,
     }

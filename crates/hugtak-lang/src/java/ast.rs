@@ -45,6 +45,7 @@ pub struct CompilationUnit {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PackageDeclaration {
     pub name: String,
+    pub annotations: Vec<Annotation>,
     pub span: SourceSpan,
 }
 
@@ -60,6 +61,7 @@ pub struct ImportDeclaration {
 pub struct ModuleDeclaration {
     pub name: String,
     pub is_open: bool,
+    pub annotations: Vec<Annotation>,
     pub directives: Vec<ModuleDirective>,
     pub span: SourceSpan,
 }
