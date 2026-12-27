@@ -86,7 +86,13 @@ annotation_argument = { (identifier ~ "=")? ~ annotation_value }
 annotation_value = { annotation | annotation_array | annotation_expression }
 annotation_array = { "{" ~ (annotation_value ~ ("," ~ annotation_value)* ~ ","?)? ~ "}" }
 expression = { SOI ~ assignment_expression ~ EOI }
-assignment_expression = { java_conditional_expression ~ (assignment_operator ~ assignment_expression)? }
+assignment_expression = { lambda_expression | method_reference_expression | java_conditional_expression ~ (assignment_operator ~ assignment_expression)? }
+lambda_expression = { lambda_parameters ~ "->" ~ lambda_body }
+lambda_parameters = { identifier | "(" ~ (lambda_parameter ~ ("," ~ lambda_parameter)*)? ~ ")" }
+lambda_parameter = { (type_name ~ identifier) | identifier }
+lambda_body = { block | assignment_expression }
+method_reference_expression = { java_primary_expression ~ "::" ~ method_reference_target }
+method_reference_target = { identifier | "new" }
 assignment_operator = { ">>>=" | "<<=" | ">>=" | "+=" | "-=" | "*=" | "/=" | "%=" | "&=" | "|=" | "^=" | "=" }
 java_conditional_expression = { java_logical_or_expression ~ (conditional_question ~ assignment_expression ~ conditional_colon ~ java_conditional_expression)? }
 java_logical_or_expression = { java_logical_and_expression ~ (logical_or_operator ~ java_logical_and_expression)* }

@@ -1,4 +1,4 @@
-use super::ast::{ClassMember, Modifier, SourceSpan, Visibility};
+use super::ast::{BlockStatement, ClassMember, Modifier, SourceSpan, Visibility};
 
 /// The declaration category of a Java type.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -72,7 +72,30 @@ pub struct AnnotationExpression {
     pub span: SourceSpan,
 }
 
-/// Expression forms accepted in Java annotation element values.
+/// One parameter in a Java lambda expression.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LambdaParameter {
+    pub name: String,
+    pub type_name: Option<String>,
+    pub span: SourceSpan,
+}
+
+/// The body of a Java lambda expression.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LambdaBody {
+    Expression(Box<AnnotationExpression>),
+    Block(Box<BlockStatement>),
+}
+
+/// A Java lambda expression with its source span.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LambdaExpression {
+    pub parameters: Vec<LambdaParameter>,
+    pub body: LambdaBody,
+    pub span: SourceSpan,
+}
+
+/// Expression forms accepted in Java annotation element values and general expressions.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AnnotationExpressionKind {
     Literal(String),
@@ -133,6 +156,11 @@ pub enum AnnotationExpressionKind {
     ConstructorInvocation {
         target: String,
         arguments: Vec<AnnotationExpression>,
+    },
+    Lambda(Box<LambdaExpression>),
+    MethodReference {
+        qualifier: Box<AnnotationExpression>,
+        member: String,
     },
 }
 

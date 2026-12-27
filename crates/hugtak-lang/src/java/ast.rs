@@ -4,8 +4,9 @@ use super::options::JavaParserOptions;
 pub use super::type_ast::{
     Annotation, AnnotationArgument, AnnotationDeclaration, AnnotationExpression,
     AnnotationExpressionKind, AnnotationMember, AnnotationValue, EnumConstant, EnumDeclaration,
-    InterfaceDeclaration, InterfaceMember, JavaType, RecordComponent, RecordDeclaration,
-    TypeArgument, TypeDeclaration, TypeHeader, TypeKind, TypeParameter,
+    InterfaceDeclaration, InterfaceMember, JavaType, LambdaBody, LambdaExpression, LambdaParameter,
+    RecordComponent, RecordDeclaration, TypeArgument, TypeDeclaration, TypeHeader, TypeKind,
+    TypeParameter,
 };
 
 /// General Java expression node (initially supporting literals and names).

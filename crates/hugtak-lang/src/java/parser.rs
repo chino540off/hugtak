@@ -1541,6 +1541,25 @@ fn parse_expression_node(pair: Pair<Rule>) -> AnnotationExpression {
             let child = pair.into_inner().next().expect("expression has a child");
             parse_expression_node(child)
         }
+        Rule::lambda_expression => parse_lambda_expression(pair),
+        Rule::method_reference_expression => {
+            let source_span = expression_span(&pair);
+            let mut children = pair.into_inner();
+            let qualifier =
+                parse_expression_node(children.next().expect("method reference has a qualifier"));
+            let member = children
+                .next()
+                .expect("method reference has a member")
+                .as_str()
+                .to_owned();
+            AnnotationExpression {
+                kind: AnnotationExpressionKind::MethodReference {
+                    qualifier: Box::new(qualifier),
+                    member,
+                },
+                span: source_span,
+            }
+        }
         Rule::assignment_expression => {
             let mut children = pair.into_inner();
             let target =
@@ -1791,6 +1810,62 @@ fn parse_expression_node(pair: Pair<Rule>) -> AnnotationExpression {
     }
 }
 
+fn parse_lambda_expression(pair: Pair<Rule>) -> AnnotationExpression {
+    let source_span = expression_span(&pair);
+    let mut parameters = Vec::new();
+    let mut body = None;
+    for child in pair.into_inner() {
+        match child.as_rule() {
+            Rule::lambda_parameters => {
+                for parameter in child.into_inner() {
+                    if parameter.as_rule() == Rule::identifier {
+                        parameters.push(LambdaParameter {
+                            name: parameter.as_str().to_owned(),
+                            type_name: None,
+                            span: expression_span(&parameter),
+                        });
+                    } else if parameter.as_rule() == Rule::lambda_parameter {
+                        let parameter_span = expression_span(&parameter);
+                        let mut name = String::new();
+                        let mut type_name = None;
+                        for part in parameter.into_inner() {
+                            match part.as_rule() {
+                                Rule::type_name => {
+                                    type_name = Some(part.as_str().trim().to_owned())
+                                }
+                                Rule::identifier => name = part.as_str().to_owned(),
+                                _ => {}
+                            }
+                        }
+                        parameters.push(LambdaParameter {
+                            name,
+                            type_name,
+                            span: parameter_span,
+                        });
+                    }
+                }
+            }
+            Rule::lambda_body => {
+                let child = child.into_inner().next().expect("lambda has a body");
+                body = Some(if child.as_rule() == Rule::block {
+                    LambdaBody::Block(Box::new(parse_block(child)))
+                } else {
+                    LambdaBody::Expression(Box::new(parse_expression_node(child)))
+                });
+            }
+            _ => {}
+        }
+    }
+    AnnotationExpression {
+        kind: AnnotationExpressionKind::Lambda(Box::new(LambdaExpression {
+            parameters,
+            body: body.expect("lambda has a body"),
+            span: source_span,
+        })),
+        span: source_span,
+    }
+}
+
 fn parse_object_creation(pair: Pair<Rule>) -> AnnotationExpression {
     let source_span = expression_span(&pair);
     let mut type_name = String::new();
@@ -1822,12 +1897,7 @@ fn parse_array_creation(pair: Pair<Rule>) -> AnnotationExpression {
         match child.as_rule() {
             Rule::array_base_type => type_name = child.as_str().trim().to_owned(),
             Rule::array_creation_dimension => {
-                dimensions.push(
-                    child
-                        .into_inner()
-                        .next()
-                        .map(parse_expression_node),
-                );
+                dimensions.push(child.into_inner().next().map(parse_expression_node));
             }
             Rule::array_initializer => {
                 initializer = Some(Box::new(parse_array_initializer(child)));

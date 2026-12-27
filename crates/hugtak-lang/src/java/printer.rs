@@ -14,14 +14,14 @@ use super::{
     walk_enhanced_for_statement, walk_enum, walk_enum_constant, walk_expression_statement,
     walk_field, walk_for_statement, walk_if_statement, walk_instance_initializer_block,
     walk_interface, walk_interface_member, walk_java_type, walk_jump_statement,
-    walk_labeled_statement, walk_local_variable_declaration, walk_method, walk_module,
-    walk_package, walk_parameter, walk_receiver_parameter, walk_record, walk_record_component,
-    walk_return_statement, walk_statement, walk_static_initializer_block, walk_switch_case,
-    walk_switch_label, walk_switch_statement, walk_synchronized_statement, walk_throw_statement,
-    walk_try_statement, walk_type_argument, walk_type_declaration, walk_type_header,
-    walk_type_parameter, walk_variable_declarator, walk_while_statement, Annotation,
-    AnnotationArgument, AnnotationDeclaration, AnnotationMember, AnnotationValue, AssertStatement,
-    BlockStatement, CatchClause, ClassDeclaration, ClassMember, CompilationUnit,
+    walk_labeled_statement, walk_lambda_parameter, walk_local_variable_declaration, walk_method,
+    walk_module, walk_package, walk_parameter, walk_receiver_parameter, walk_record,
+    walk_record_component, walk_return_statement, walk_statement, walk_static_initializer_block,
+    walk_switch_case, walk_switch_label, walk_switch_statement, walk_synchronized_statement,
+    walk_throw_statement, walk_try_statement, walk_type_argument, walk_type_declaration,
+    walk_type_header, walk_type_parameter, walk_variable_declarator, walk_while_statement,
+    Annotation, AnnotationArgument, AnnotationDeclaration, AnnotationMember, AnnotationValue,
+    AssertStatement, BlockStatement, CatchClause, ClassDeclaration, ClassMember, CompilationUnit,
     ConstructorDeclaration, DoWhileStatement, EmptyStatement, EnhancedForStatement, EnumConstant,
     EnumDeclaration, ExpressionStatement, FieldDeclaration, ForStatement, IfStatement,
     ImportDeclaration, InstanceInitializerBlock, InterfaceDeclaration, InterfaceMember, JavaType,
@@ -741,6 +741,14 @@ impl JavaVisitor for Printer<'_> {
         ControlFlow::Continue(())
     }
 
+    fn visit_lambda_parameter(&mut self, node: &super::LambdaParameter) -> ControlFlow<()> {
+        self.line(
+            &format!("LambdaParameter {} type={:?}", node.name, node.type_name),
+            Some(node.span),
+        );
+        walk_lambda_parameter(self, node)
+    }
+
     fn visit_annotation_expression(
         &mut self,
         node: &super::AnnotationExpression,
@@ -784,6 +792,12 @@ impl JavaVisitor for Printer<'_> {
             AnnotationExpressionKind::ArrayInitializer { .. } => "ArrayInitializer".to_owned(),
             AnnotationExpressionKind::ConstructorInvocation { target, .. } => {
                 format!("ConstructorInvocation {target}")
+            }
+            AnnotationExpressionKind::Lambda(lambda) => {
+                format!("LambdaExpression parameters={}", lambda.parameters.len())
+            }
+            AnnotationExpressionKind::MethodReference { member, .. } => {
+                format!("MethodReference {member}")
             }
         };
         self.open(&label, Some(node.span));

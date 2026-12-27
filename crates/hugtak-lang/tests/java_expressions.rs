@@ -247,3 +247,48 @@ fn parses_array_creation_and_nested_initializers() {
         Some(ExpressionKind::ArrayInitializer { .. })
     ));
 }
+
+#[test]
+fn parses_lambda_expressions_with_typed_and_inferred_parameters() {
+    let cases = [
+        ("value -> value + 1", 1, None),
+        ("(left, right) -> left + right", 2, None),
+        ("(String value) -> value", 1, Some("String")),
+    ];
+    for (source, expected_count, expected_type) in cases {
+        let expression = parse_expression(source).unwrap();
+        let ExpressionKind::Lambda(lambda) = expression.kind else {
+            panic!("expected lambda expression");
+        };
+        assert_eq!(lambda.parameters.len(), expected_count);
+        assert_eq!(lambda.parameters[0].type_name.as_deref(), expected_type);
+        assert!(matches!(
+            lambda.body,
+            hugtak_lang::java::LambdaBody::Expression(_)
+        ));
+    }
+}
+
+#[test]
+fn parses_block_lambda_bodies() {
+    let source = "value -> { return value; }";
+    let expression = parse_expression(source).unwrap();
+    let ExpressionKind::Lambda(lambda) = expression.kind else {
+        panic!("expected lambda expression");
+    };
+    assert!(matches!(
+        lambda.body,
+        hugtak_lang::java::LambdaBody::Block(_)
+    ));
+}
+
+#[test]
+fn parses_method_references() {
+    for source in ["String::valueOf", "service::load", "String::new"] {
+        let expression = parse_expression(source).unwrap();
+        let ExpressionKind::MethodReference { member, .. } = expression.kind else {
+            panic!("expected method reference");
+        };
+        assert!(member == "valueOf" || member == "load" || member == "new");
+    }
+}

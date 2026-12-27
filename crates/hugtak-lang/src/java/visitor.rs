@@ -13,7 +13,8 @@ use super::{
     EnhancedForStatement, EnumConstant, EnumDeclaration, ExpressionStatement, FieldDeclaration,
     ForStatement, IfStatement, ImportDeclaration, InstanceInitializerBlock, InterfaceDeclaration,
     InterfaceMember, JavaType, JumpStatement, LabeledStatement, LocalVariableDeclaration,
-    MethodDeclaration, ModuleDeclaration, ModuleDirective, PackageDeclaration, Parameter,
+    LambdaParameter, MethodDeclaration, ModuleDeclaration, ModuleDirective, PackageDeclaration,
+    Parameter,
     ReceiverParameter, RecordComponent, RecordDeclaration, ReturnStatement, Statement,
     StaticInitializerBlock, SwitchCase, SwitchLabel, SwitchStatement, SynchronizedStatement,
     ThrowStatement, TryStatement, TypeArgument, TypeDeclaration, TypeHeader, TypeParameter,
@@ -394,6 +395,13 @@ pub trait JavaVisitor {
         Self: Sized,
     {
         walk_annotation_value(self, node)
+    }
+
+    fn visit_lambda_parameter(&mut self, _node: &LambdaParameter) -> ControlFlow<Self::Break>
+    where
+        Self: Sized,
+    {
+        ControlFlow::Continue(())
     }
 
     fn visit_annotation_expression(
@@ -875,6 +883,13 @@ pub fn walk_annotation_value<V: JavaVisitor>(
     }
 }
 
+pub fn walk_lambda_parameter<V: JavaVisitor>(
+    _v: &mut V,
+    _n: &LambdaParameter,
+) -> ControlFlow<V::Break> {
+    ControlFlow::Continue(())
+}
+
 pub fn walk_annotation_expression<V: JavaVisitor>(
     v: &mut V,
     n: &AnnotationExpression,
@@ -927,7 +942,11 @@ pub fn walk_annotation_expression<V: JavaVisitor>(
             }
             ControlFlow::Continue(())
         }
-        AnnotationExpressionKind::ArrayCreation { dimensions, initializer, .. } => {
+        AnnotationExpressionKind::ArrayCreation {
+            dimensions,
+            initializer,
+            ..
+        } => {
             for dimension in dimensions.iter().flatten() {
                 v.visit_annotation_expression(dimension)?;
             }
@@ -941,6 +960,20 @@ pub fn walk_annotation_expression<V: JavaVisitor>(
                 v.visit_annotation_expression(value)?;
             }
             ControlFlow::Continue(())
+        }
+        AnnotationExpressionKind::Lambda(lambda) => {
+            for parameter in &lambda.parameters {
+                v.visit_lambda_parameter(parameter)?;
+            }
+            match &lambda.body {
+                super::LambdaBody::Expression(expression) => {
+                    v.visit_annotation_expression(expression)
+                }
+                super::LambdaBody::Block(block) => v.visit_block_statement(block),
+            }
+        }
+        AnnotationExpressionKind::MethodReference { qualifier, .. } => {
+            v.visit_annotation_expression(qualifier)
         }
         AnnotationExpressionKind::Literal(_) | AnnotationExpressionKind::Name(_) => {
             ControlFlow::Continue(())
