@@ -38,3 +38,55 @@ fn parses_parenthesized_expressions_and_preserves_nested_spans() {
     assert_eq!(inner.span.as_str(source), "value");
     assert!(matches!(inner.kind, ExpressionKind::Name(_)));
 }
+
+#[test]
+fn parses_unary_binary_and_conditional_expressions() {
+    let unary = parse_expression("-value").unwrap();
+    assert!(matches!(unary.kind, ExpressionKind::Unary { .. }));
+
+    let binary = parse_expression("left + right").unwrap();
+    assert!(matches!(binary.kind, ExpressionKind::Binary { .. }));
+
+    let conditional = parse_expression("ready ? left : right").unwrap();
+    assert!(matches!(
+        conditional.kind,
+        ExpressionKind::Conditional { .. }
+    ));
+}
+
+#[test]
+fn preserves_operator_precedence_and_associativity() {
+    let expression = parse_expression("1 + 2 * 3").unwrap();
+    let ExpressionKind::Binary {
+        operator, right, ..
+    } = expression.kind
+    else {
+        panic!("expected addition expression");
+    };
+    assert_eq!(operator, "+");
+    assert!(matches!(
+        right.kind,
+        ExpressionKind::Binary { ref operator, .. } if operator == "*"
+    ));
+
+    let expression = parse_expression("a - b - c").unwrap();
+    let ExpressionKind::Binary { operator, left, .. } = expression.kind else {
+        panic!("expected subtraction expression");
+    };
+    assert_eq!(operator, "-");
+    assert!(matches!(
+        left.kind,
+        ExpressionKind::Binary { ref operator, .. } if operator == "-"
+    ));
+}
+
+#[test]
+fn expression_spans_cover_nested_operator_nodes() {
+    let source = "alpha + (beta * gamma)";
+    let expression = parse_expression(source).unwrap();
+    assert_eq!(expression.span.as_str(source), source);
+    let ExpressionKind::Binary { right, .. } = expression.kind else {
+        panic!("expected binary expression");
+    };
+    assert_eq!(right.span.as_str(source), "(beta * gamma)");
+}
