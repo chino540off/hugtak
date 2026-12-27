@@ -85,6 +85,7 @@ annotation_arguments = { annotation_argument ~ ("," ~ annotation_argument)* }
 annotation_argument = { (identifier ~ "=")? ~ annotation_value }
 annotation_value = { annotation | annotation_array | annotation_expression }
 annotation_array = { "{" ~ (annotation_value ~ ("," ~ annotation_value)* ~ ","?)? ~ "}" }
+expression = { SOI ~ (literal | qualified_name) ~ EOI }
 annotation_expression = { conditional_expression }
 conditional_expression = { logical_or_expression ~ (conditional_question ~ annotation_expression ~ conditional_colon ~ conditional_expression)? }
 logical_or_expression = { logical_and_expression ~ (logical_or_operator ~ logical_and_expression)* }
