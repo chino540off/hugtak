@@ -8,6 +8,11 @@ pub use super::type_ast::{
     TypeArgument, TypeDeclaration, TypeHeader, TypeKind, TypeParameter,
 };
 
+/// General Java expression node (initially supporting literals and names).
+pub type Expression = AnnotationExpression;
+/// Kinds represented by the general Java expression node.
+pub type ExpressionKind = AnnotationExpressionKind;
+
 /// A half-open byte range into the original source file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SourceSpan {

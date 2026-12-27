@@ -48,6 +48,16 @@ impl std::fmt::Display for JavaParseError {
 
 impl std::error::Error for JavaParseError {}
 
+/// Parse one Java expression and retain its original source spans.
+pub fn parse_expression(source: &str) -> Result<Expression, JavaParseError> {
+    let mut pairs = JavaGrammar::parse(Rule::expression, source).map_err(JavaParseError)?;
+    let root = pairs
+        .next()
+        .expect("a successful expression has a root pair");
+    let child = root.into_inner().next().expect("expression has a child");
+    Ok(parse_expression_node(child))
+}
+
 pub fn parse(source: &str) -> Result<CompilationUnit, JavaParseError> {
     parse_with_options(source, &JavaParserOptions::default())
 }
@@ -1516,6 +1526,18 @@ fn parse_annotation_expression(pair: Pair<Rule>) -> AnnotationExpression {
 fn parse_expression_node(pair: Pair<Rule>) -> AnnotationExpression {
     let source_span = span(&pair);
     match pair.as_rule() {
+        Rule::expression => {
+            let child = pair.into_inner().next().expect("expression has a child");
+            parse_expression_node(child)
+        }
+        Rule::literal => AnnotationExpression {
+            kind: AnnotationExpressionKind::Literal(pair.as_str().trim().to_owned()),
+            span: source_span,
+        },
+        Rule::qualified_name => AnnotationExpression {
+            kind: AnnotationExpressionKind::Name(pair.as_str().trim().to_owned()),
+            span: source_span,
+        },
         Rule::annotation_expression => parse_annotation_expression(pair),
         Rule::conditional_expression => {
             let mut children = pair.into_inner();
