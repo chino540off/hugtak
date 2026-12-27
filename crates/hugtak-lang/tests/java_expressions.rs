@@ -3,7 +3,8 @@
 use std::ops::ControlFlow;
 
 use hugtak_lang::java::{
-    parse_expression, walk_expression, Expression, ExpressionKind, JavaVisitor,
+    parse, parse_expression, print_java_ast, walk_expression, Expression, ExpressionKind,
+    JavaAstPrinterOptions, JavaVisitor,
 };
 
 #[test]
@@ -215,6 +216,12 @@ fn parses_object_creation_and_constructor_invocation_forms() {
     };
     assert_eq!(target, "this");
     assert_eq!(arguments.len(), 1);
+
+    let expression = parse_expression("super(item)").unwrap();
+    let ExpressionKind::ConstructorInvocation { target, .. } = expression.kind else {
+        panic!("expected super constructor invocation");
+    };
+    assert_eq!(target, "super");
 }
 
 #[test]
@@ -407,4 +414,35 @@ fn parses_typed_yield_expressions_in_switch_expression_blocks() {
             .map(|expression| &expression.kind),
         Some(ExpressionKind::Binary { .. })
     ));
+}
+
+#[test]
+fn rejects_incomplete_general_expressions() {
+    for source in [
+        "a +",
+        "a =",
+        "(int) +",
+        "array[",
+        "object.method(",
+        "new Widget(",
+        "new int[",
+        "value ->",
+        "String::",
+        "value instanceof",
+        "a ? b",
+        "switch (value) { case 1 -> }",
+    ] {
+        assert!(
+            parse_expression(source).is_err(),
+            "unexpectedly accepted incomplete expression {source:?}"
+        );
+    }
+}
+
+#[test]
+fn structural_printer_includes_general_expression_nodes() {
+    let unit = parse("class Example { int value() { return calculate(1 + 2); } }").unwrap();
+    let output = print_java_ast(&unit, JavaAstPrinterOptions::default());
+    assert!(output.contains("MethodInvocation"));
+    assert!(output.contains("BinaryExpression"));
 }
