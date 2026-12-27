@@ -10,7 +10,8 @@ use super::{
     Annotation, AnnotationArgument, AnnotationDeclaration, AnnotationExpression, AnnotationMember,
     AnnotationValue, BlockStatement, ClassDeclaration, ClassMember, CompilationUnit,
     DoWhileStatement, EmptyStatement, EnhancedForStatement, ExpressionStatement, ForStatement,
-    IfStatement, JumpStatement, LabeledStatement, LocalVariableDeclaration,
+    AssertStatement, IfStatement, JumpStatement, LabeledStatement, LocalVariableDeclaration,
+    ReturnStatement, ThrowStatement,
     WhileStatement,
     VariableDeclarator,
     ConstructorDeclaration, EnumConstant, EnumDeclaration, FieldDeclaration, ImportDeclaration,
@@ -148,6 +149,27 @@ pub trait JavaVisitor {
         Self: Sized,
     {
         walk_block_statement(self, node)
+    }
+
+    fn visit_return_statement(&mut self, node: &ReturnStatement) -> ControlFlow<Self::Break>
+    where
+        Self: Sized,
+    {
+        walk_return_statement(self, node)
+    }
+
+    fn visit_throw_statement(&mut self, node: &ThrowStatement) -> ControlFlow<Self::Break>
+    where
+        Self: Sized,
+    {
+        walk_throw_statement(self, node)
+    }
+
+    fn visit_assert_statement(&mut self, node: &AssertStatement) -> ControlFlow<Self::Break>
+    where
+        Self: Sized,
+    {
+        walk_assert_statement(self, node)
     }
 
     fn visit_break_statement(&mut self, node: &JumpStatement) -> ControlFlow<Self::Break>
@@ -564,7 +586,31 @@ pub fn walk_statement<V: JavaVisitor>(v: &mut V, n: &Statement) -> ControlFlow<V
         Statement::Break(value) => v.visit_break_statement(value),
         Statement::Continue(value) => v.visit_continue_statement(value),
         Statement::Labeled(value) => v.visit_labeled_statement(value),
+        Statement::Return(value) => v.visit_return_statement(value),
+        Statement::Throw(value) => v.visit_throw_statement(value),
+        Statement::Assert(value) => v.visit_assert_statement(value),
     }
+}
+
+pub fn walk_return_statement<V: JavaVisitor>(
+    _v: &mut V,
+    _n: &ReturnStatement,
+) -> ControlFlow<V::Break> {
+    ControlFlow::Continue(())
+}
+
+pub fn walk_throw_statement<V: JavaVisitor>(
+    _v: &mut V,
+    _n: &ThrowStatement,
+) -> ControlFlow<V::Break> {
+    ControlFlow::Continue(())
+}
+
+pub fn walk_assert_statement<V: JavaVisitor>(
+    _v: &mut V,
+    _n: &AssertStatement,
+) -> ControlFlow<V::Break> {
+    ControlFlow::Continue(())
 }
 
 pub fn walk_jump_statement<V: JavaVisitor>(

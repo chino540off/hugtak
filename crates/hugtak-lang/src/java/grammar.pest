@@ -119,7 +119,10 @@ conditional_question = { "?" }
 conditional_colon = { ":" }
 
 block = { "{" ~ block_item* ~ "}" }
-block_item = _{ block | local_variable_declaration | labeled_statement | break_statement | continue_statement | if_statement | while_statement | do_while_statement | enhanced_for_statement | for_statement | empty_statement | expression_statement | string_literal | char_literal | line_comment | block_comment | (!("{" | "}") ~ ANY) }
+block_item = _{ block | local_variable_declaration | labeled_statement | break_statement | continue_statement | return_statement | throw_statement | assert_statement | if_statement | while_statement | do_while_statement | enhanced_for_statement | for_statement | empty_statement | expression_statement | string_literal | char_literal | line_comment | block_comment | (!("{" | "}") ~ ANY) }
+return_statement = { "return" ~ statement_expression? ~ ";" }
+throw_statement = { "throw" ~ statement_expression ~ ";" }
+assert_statement = { "assert" ~ statement_expression ~ ";" }
 labeled_statement = { identifier ~ ":" ~ statement }
 break_statement = { "break" ~ identifier? ~ ";" }
 continue_statement = { "continue" ~ identifier? ~ ";" }

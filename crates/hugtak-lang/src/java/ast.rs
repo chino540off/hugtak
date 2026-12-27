@@ -143,6 +143,28 @@ pub enum Statement {
     Break(JumpStatement),
     Continue(JumpStatement),
     Labeled(LabeledStatement),
+    Return(ReturnStatement),
+    Throw(ThrowStatement),
+    Assert(AssertStatement),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReturnStatement {
+    pub expression: Option<SourceSpan>,
+    pub span: SourceSpan,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ThrowStatement {
+    pub expression: SourceSpan,
+    pub span: SourceSpan,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AssertStatement {
+    /// The condition and optional detail expression remain source-backed.
+    pub expression: SourceSpan,
+    pub span: SourceSpan,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

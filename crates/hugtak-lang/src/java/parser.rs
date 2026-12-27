@@ -785,6 +785,9 @@ fn parse_block(pair: Pair<Rule>) -> BlockStatement {
             | Rule::labeled_statement
             | Rule::break_statement
             | Rule::continue_statement
+            | Rule::return_statement
+            | Rule::throw_statement
+            | Rule::assert_statement
             | Rule::empty_statement
             | Rule::expression_statement => statements.push(parse_statement(child)),
             _ => {}
@@ -823,7 +826,48 @@ fn parse_statement(pair: Pair<Rule>) -> Statement {
         Rule::break_statement => Statement::Break(parse_jump_statement(pair)),
         Rule::continue_statement => Statement::Continue(parse_jump_statement(pair)),
         Rule::labeled_statement => Statement::Labeled(parse_labeled_statement(pair)),
+        Rule::return_statement => Statement::Return(parse_return_statement(pair)),
+        Rule::throw_statement => Statement::Throw(parse_throw_statement(pair)),
+        Rule::assert_statement => Statement::Assert(parse_assert_statement(pair)),
         _ => unreachable!("only supported statement rules are passed here"),
+    }
+}
+
+fn parse_return_statement(pair: Pair<Rule>) -> ReturnStatement {
+    let source_span = span(&pair);
+    let expression = pair
+        .into_inner()
+        .find(|child| child.as_rule() == Rule::statement_expression)
+        .map(|child| span(&child));
+    ReturnStatement {
+        expression,
+        span: source_span,
+    }
+}
+
+fn parse_throw_statement(pair: Pair<Rule>) -> ThrowStatement {
+    let source_span = span(&pair);
+    let expression = pair
+        .into_inner()
+        .find(|child| child.as_rule() == Rule::statement_expression)
+        .map(|child| span(&child))
+        .expect("throw statement has an expression");
+    ThrowStatement {
+        expression,
+        span: source_span,
+    }
+}
+
+fn parse_assert_statement(pair: Pair<Rule>) -> AssertStatement {
+    let source_span = span(&pair);
+    let expression = pair
+        .into_inner()
+        .find(|child| child.as_rule() == Rule::statement_expression)
+        .map(|child| span(&child))
+        .expect("assert statement has an expression");
+    AssertStatement {
+        expression,
+        span: source_span,
     }
 }
 
@@ -893,6 +937,9 @@ fn parse_for_statement(pair: Pair<Rule>) -> ForStatement {
             | Rule::labeled_statement
             | Rule::break_statement
             | Rule::continue_statement
+            | Rule::return_statement
+            | Rule::throw_statement
+            | Rule::assert_statement
             | Rule::empty_statement
             | Rule::expression_statement => body = Some(Box::new(parse_statement(child))),
             _ => {}
@@ -925,6 +972,9 @@ fn parse_enhanced_for_statement(pair: Pair<Rule>) -> EnhancedForStatement {
             | Rule::labeled_statement
             | Rule::break_statement
             | Rule::continue_statement
+            | Rule::return_statement
+            | Rule::throw_statement
+            | Rule::assert_statement
             | Rule::empty_statement
             | Rule::expression_statement => body = Some(Box::new(parse_statement(child))),
             _ => {}
@@ -954,6 +1004,9 @@ fn parse_while_statement(pair: Pair<Rule>) -> WhileStatement {
             | Rule::labeled_statement
             | Rule::break_statement
             | Rule::continue_statement
+            | Rule::return_statement
+            | Rule::throw_statement
+            | Rule::assert_statement
             | Rule::empty_statement
             | Rule::expression_statement => body = Some(Box::new(parse_statement(child))),
             _ => {}
@@ -982,6 +1035,9 @@ fn parse_do_while_statement(pair: Pair<Rule>) -> DoWhileStatement {
             | Rule::labeled_statement
             | Rule::break_statement
             | Rule::continue_statement
+            | Rule::return_statement
+            | Rule::throw_statement
+            | Rule::assert_statement
             | Rule::empty_statement
             | Rule::expression_statement => body = Some(Box::new(parse_statement(child))),
             _ => {}
@@ -1010,6 +1066,9 @@ fn parse_if_statement(pair: Pair<Rule>) -> IfStatement {
             | Rule::labeled_statement
             | Rule::break_statement
             | Rule::continue_statement
+            | Rule::return_statement
+            | Rule::throw_statement
+            | Rule::assert_statement
             | Rule::empty_statement
             | Rule::expression_statement => branches.push(Box::new(parse_statement(child))),
             _ => {}

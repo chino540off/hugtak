@@ -378,3 +378,43 @@ fn structural_printer_distinguishes_jump_and_labeled_statements() {
     assert!(output.contains("LabeledStatement outer"));
     assert!(output.contains("BreakStatement label=Some(\"outer\")"));
 }
+
+#[test]
+fn parses_return_throw_and_assert_statements() {
+    let source = "class Example { Object run() { return; return value; throw new Error(); assert valid : message; } }";
+    let unit = parse(source).unwrap();
+    let hugtak_lang::java::TypeDeclaration::Class(class) = &unit.types[0] else {
+        panic!("expected class declaration");
+    };
+    let ClassMember::Method(method) = &class.members[0] else {
+        panic!("expected method declaration");
+    };
+    let statements = &method.body_ast.as_ref().unwrap().statements;
+
+    assert_eq!(statements.len(), 4);
+    let hugtak_lang::java::Statement::Return(empty_return) = &statements[0] else {
+        panic!("expected return statement");
+    };
+    assert!(empty_return.expression.is_none());
+    let hugtak_lang::java::Statement::Return(value_return) = &statements[1] else {
+        panic!("expected return statement");
+    };
+    assert_eq!(value_return.expression.unwrap().as_str(source).trim(), "value");
+    let hugtak_lang::java::Statement::Throw(throw_statement) = &statements[2] else {
+        panic!("expected throw statement");
+    };
+    assert_eq!(throw_statement.expression.as_str(source).trim(), "new Error()");
+    let hugtak_lang::java::Statement::Assert(assert_statement) = &statements[3] else {
+        panic!("expected assert statement");
+    };
+    assert_eq!(assert_statement.expression.as_str(source).trim(), "valid : message");
+}
+
+#[test]
+fn structural_printer_includes_return_throw_and_assert_statements() {
+    let unit = parse("class Example { void run() { return; throw problem; assert valid; } }").unwrap();
+    let output = print_java_ast(&unit, JavaAstPrinterOptions::default());
+    assert!(output.contains("ReturnStatement"));
+    assert!(output.contains("ThrowStatement"));
+    assert!(output.contains("AssertStatement"));
+}

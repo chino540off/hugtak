@@ -10,7 +10,8 @@ use super::visitor::JavaVisitor;
 use super::{
     walk_annotation, walk_annotation_argument, walk_annotation_expression, walk_annotation_member,
     walk_annotation_value, walk_block_statement, walk_empty_statement,
-    walk_expression_statement, walk_jump_statement, walk_labeled_statement,
+    walk_expression_statement, walk_return_statement, walk_throw_statement,
+    walk_assert_statement, walk_jump_statement, walk_labeled_statement,
     walk_for_statement, walk_enhanced_for_statement,
     walk_if_statement, walk_while_statement,
     walk_do_while_statement, walk_local_variable_declaration,
@@ -22,7 +23,7 @@ use super::{
     walk_type_parameter, Annotation, AnnotationArgument, AnnotationDeclaration, AnnotationMember,
     AnnotationValue, BlockStatement, ClassDeclaration, ClassMember, CompilationUnit,
     DoWhileStatement, EmptyStatement, EnhancedForStatement, ExpressionStatement, ForStatement,
-    IfStatement, JumpStatement, LabeledStatement,
+    AssertStatement, IfStatement, JumpStatement, LabeledStatement, ReturnStatement, ThrowStatement,
     ConstructorDeclaration, EnumConstant, EnumDeclaration, FieldDeclaration, ImportDeclaration,
     InstanceInitializerBlock, InterfaceDeclaration, InterfaceMember, JavaType, LocalVariableDeclaration,
     MethodDeclaration,
@@ -333,6 +334,30 @@ impl JavaVisitor for Printer<'_> {
         let _ = walk_block_statement(self, node);
         self.close();
         ControlFlow::Continue(())
+    }
+
+    fn visit_return_statement(&mut self, node: &ReturnStatement) -> ControlFlow<()> {
+        self.line(
+            &format!("ReturnStatement{}", self.fragment(node.expression)),
+            Some(node.span),
+        );
+        walk_return_statement(self, node)
+    }
+
+    fn visit_throw_statement(&mut self, node: &ThrowStatement) -> ControlFlow<()> {
+        self.line(
+            &format!("ThrowStatement{}", self.fragment(Some(node.expression))),
+            Some(node.span),
+        );
+        walk_throw_statement(self, node)
+    }
+
+    fn visit_assert_statement(&mut self, node: &AssertStatement) -> ControlFlow<()> {
+        self.line(
+            &format!("AssertStatement{}", self.fragment(Some(node.expression))),
+            Some(node.span),
+        );
+        walk_assert_statement(self, node)
     }
 
     fn visit_break_statement(&mut self, node: &JumpStatement) -> ControlFlow<()> {
