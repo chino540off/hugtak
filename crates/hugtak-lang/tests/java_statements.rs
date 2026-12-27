@@ -717,3 +717,46 @@ fn parses_for_loop_condition_and_update_expressions() {
         Some(ExpressionKind::Postfix { .. })
     ));
 }
+
+#[test]
+fn parses_for_initializer_and_update_expression_lists() {
+    let unit = parse(
+        "class Example { void run() { for (first = 0, second = 1; first < 10; first++, second--) {} } }",
+    )
+    .unwrap();
+    let TypeDeclaration::Class(class) = &unit.types[0] else {
+        panic!("expected class");
+    };
+    let ClassMember::Method(method) = &class.members[0] else {
+        panic!("expected method");
+    };
+    let Statement::For(for_statement) = &method.body_ast.as_ref().unwrap().statements[0] else {
+        panic!("expected for statement");
+    };
+    assert_eq!(for_statement.initializer_asts.len(), 2);
+    assert_eq!(for_statement.update_asts.len(), 2);
+    assert!(matches!(
+        for_statement.initializer_asts[0].kind,
+        ExpressionKind::Assignment { .. }
+    ));
+}
+
+#[test]
+fn parses_local_variable_declaration_in_for_initializer() {
+    let unit = parse("class Example { void run() { for (int i = 0; i < 10; i++) {} } }").unwrap();
+    let TypeDeclaration::Class(class) = &unit.types[0] else {
+        panic!("expected class");
+    };
+    let ClassMember::Method(method) = &class.members[0] else {
+        panic!("expected method");
+    };
+    let Statement::For(for_statement) = &method.body_ast.as_ref().unwrap().statements[0] else {
+        panic!("expected for statement");
+    };
+    let declaration = for_statement
+        .initializer_declaration
+        .as_ref()
+        .expect("for initializer declaration");
+    assert_eq!(declaration.declarators[0].name, "i");
+    assert!(declaration.declarators[0].initializer_ast.is_some());
+}

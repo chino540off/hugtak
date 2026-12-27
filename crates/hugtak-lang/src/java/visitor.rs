@@ -782,11 +782,17 @@ pub fn walk_labeled_statement<V: JavaVisitor>(
 }
 
 pub fn walk_for_statement<V: JavaVisitor>(v: &mut V, n: &ForStatement) -> ControlFlow<V::Break> {
-    for expression in &n.update_asts {
+    if let Some(declaration) = &n.initializer_declaration {
+        v.visit_local_variable_declaration(declaration)?;
+    }
+    for expression in &n.initializer_asts {
         v.visit_expression(expression)?;
     }
     if let Some(condition) = &n.condition_ast {
         v.visit_expression(condition)?;
+    }
+    for expression in &n.update_asts {
+        v.visit_expression(expression)?;
     }
     v.visit_statement(&n.body)
 }

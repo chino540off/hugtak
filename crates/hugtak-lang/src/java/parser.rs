@@ -1146,6 +1146,8 @@ fn parse_labeled_statement(pair: Pair<Rule>) -> LabeledStatement {
 fn parse_for_statement(pair: Pair<Rule>) -> ForStatement {
     let source_span = span(&pair);
     let mut initializer = None;
+    let mut initializer_declaration = None;
+    let mut initializer_asts = Vec::new();
     let mut condition = None;
     let mut condition_ast = None;
     let mut update = None;
@@ -1155,6 +1157,19 @@ fn parse_for_statement(pair: Pair<Rule>) -> ForStatement {
         match child.as_rule() {
             Rule::for_init if !child.as_str().trim().is_empty() => {
                 initializer = Some(span(&child));
+                if let Some(initializer_pair) = child.into_inner().next() {
+                    match initializer_pair.as_rule() {
+                        Rule::local_variable_declaration_for => {
+                            initializer_declaration =
+                                Some(parse_local_variable_declaration_inner(initializer_pair));
+                        }
+                        Rule::for_init_expression => {
+                            initializer_asts =
+                                initializer_pair.into_inner().map(parse_expression_node).collect();
+                        }
+                        _ => {}
+                    }
+                }
             }
             Rule::for_condition if !child.as_str().trim().is_empty() => {
                 condition = Some(span(&child));
@@ -1187,6 +1202,8 @@ fn parse_for_statement(pair: Pair<Rule>) -> ForStatement {
     }
     ForStatement {
         initializer,
+        initializer_declaration,
+        initializer_asts,
         condition,
         condition_ast,
         update,
@@ -1362,6 +1379,10 @@ fn parse_if_statement(pair: Pair<Rule>) -> IfStatement {
 }
 
 fn parse_local_variable_declaration(pair: Pair<Rule>) -> LocalVariableDeclaration {
+    parse_local_variable_declaration_inner(pair)
+}
+
+fn parse_local_variable_declaration_inner(pair: Pair<Rule>) -> LocalVariableDeclaration {
     let source_span = span(&pair);
     let mut type_name = String::new();
     let mut ty = None;

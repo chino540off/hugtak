@@ -253,6 +253,8 @@ pub struct LabeledStatement {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ForStatement {
     pub initializer: Option<SourceSpan>,
+    pub initializer_declaration: Option<LocalVariableDeclaration>,
+    pub initializer_asts: Vec<AnnotationExpression>,
     pub condition: Option<SourceSpan>,
     pub condition_ast: Option<AnnotationExpression>,
     pub update: Option<SourceSpan>,
