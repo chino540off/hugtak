@@ -1,4 +1,4 @@
-use super::ast::{ClassMember, Modifier, SourceSpan, Visibility};
+use super::ast::{BlockStatement, ClassMember, Modifier, SourceSpan, Visibility};
 
 /// The declaration category of a Java type.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -72,7 +72,72 @@ pub struct AnnotationExpression {
     pub span: SourceSpan,
 }
 
-/// Expression forms accepted in Java annotation element values.
+/// One parameter in a Java lambda expression.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LambdaParameter {
+    pub name: String,
+    pub type_name: Option<String>,
+    pub span: SourceSpan,
+}
+
+/// The body of a Java lambda expression.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LambdaBody {
+    Expression(Box<AnnotationExpression>),
+    Block(Box<BlockStatement>),
+}
+
+/// A Java lambda expression with its source span.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LambdaExpression {
+    pub parameters: Vec<LambdaParameter>,
+    pub body: LambdaBody,
+    pub span: SourceSpan,
+}
+
+/// A type pattern used in a switch expression label.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SwitchPattern {
+    pub type_name: String,
+    pub name: String,
+    pub span: SourceSpan,
+}
+
+/// One label in a switch expression case.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SwitchExpressionLabel {
+    pub expression: Option<Box<AnnotationExpression>>,
+    pub pattern: Option<SwitchPattern>,
+    pub is_default: bool,
+    pub span: SourceSpan,
+}
+
+/// The body of a switch expression case.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SwitchExpressionBody {
+    Expression(Box<AnnotationExpression>),
+    Block(Box<BlockStatement>),
+    Throw(Box<AnnotationExpression>),
+    Yield(Box<AnnotationExpression>),
+}
+
+/// A case arm in a switch expression.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SwitchExpressionCase {
+    pub labels: Vec<SwitchExpressionLabel>,
+    pub body: SwitchExpressionBody,
+    pub span: SourceSpan,
+}
+
+/// A Java switch expression.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SwitchExpression {
+    pub selector: Box<AnnotationExpression>,
+    pub cases: Vec<SwitchExpressionCase>,
+    pub span: SourceSpan,
+}
+
+/// Expression forms accepted in Java annotation element values and general expressions.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AnnotationExpressionKind {
     Literal(String),
@@ -81,6 +146,10 @@ pub enum AnnotationExpressionKind {
     Unary {
         operator: String,
         operand: Box<AnnotationExpression>,
+    },
+    Postfix {
+        operator: String,
+        expression: Box<AnnotationExpression>,
     },
     Binary {
         operator: String,
@@ -92,6 +161,54 @@ pub enum AnnotationExpressionKind {
         when_true: Box<AnnotationExpression>,
         when_false: Box<AnnotationExpression>,
     },
+    Assignment {
+        operator: String,
+        target: Box<AnnotationExpression>,
+        value: Box<AnnotationExpression>,
+    },
+    Cast {
+        type_name: String,
+        expression: Box<AnnotationExpression>,
+    },
+    InstanceOf {
+        expression: Box<AnnotationExpression>,
+        type_name: String,
+        pattern: Option<String>,
+    },
+    FieldAccess {
+        receiver: Box<AnnotationExpression>,
+        name: String,
+    },
+    ArrayAccess {
+        array: Box<AnnotationExpression>,
+        index: Box<AnnotationExpression>,
+    },
+    MethodInvocation {
+        callee: Box<AnnotationExpression>,
+        arguments: Vec<AnnotationExpression>,
+    },
+    ObjectCreation {
+        type_name: String,
+        arguments: Vec<AnnotationExpression>,
+    },
+    ArrayCreation {
+        type_name: String,
+        dimensions: Vec<Option<AnnotationExpression>>,
+        initializer: Option<Box<AnnotationExpression>>,
+    },
+    ArrayInitializer {
+        values: Vec<AnnotationExpression>,
+    },
+    ConstructorInvocation {
+        target: String,
+        arguments: Vec<AnnotationExpression>,
+    },
+    Lambda(Box<LambdaExpression>),
+    MethodReference {
+        qualifier: Box<AnnotationExpression>,
+        member: String,
+    },
+    Switch(Box<SwitchExpression>),
 }
 
 /// Common header information shared by Java type declarations.

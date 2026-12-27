@@ -14,23 +14,24 @@ use super::{
     walk_enhanced_for_statement, walk_enum, walk_enum_constant, walk_expression_statement,
     walk_field, walk_for_statement, walk_if_statement, walk_instance_initializer_block,
     walk_interface, walk_interface_member, walk_java_type, walk_jump_statement,
-    walk_labeled_statement, walk_local_variable_declaration, walk_method, walk_module,
-    walk_package, walk_parameter, walk_receiver_parameter, walk_record, walk_record_component,
-    walk_return_statement, walk_statement, walk_static_initializer_block, walk_switch_case,
-    walk_switch_label, walk_switch_statement, walk_synchronized_statement, walk_throw_statement,
-    walk_try_statement, walk_type_argument, walk_type_declaration, walk_type_header,
-    walk_type_parameter, walk_variable_declarator, walk_while_statement, Annotation,
-    AnnotationArgument, AnnotationDeclaration, AnnotationMember, AnnotationValue, AssertStatement,
-    BlockStatement, CatchClause, ClassDeclaration, ClassMember, CompilationUnit,
-    ConstructorDeclaration, DoWhileStatement, EmptyStatement, EnhancedForStatement, EnumConstant,
-    EnumDeclaration, ExpressionStatement, FieldDeclaration, ForStatement, IfStatement,
-    ImportDeclaration, InstanceInitializerBlock, InterfaceDeclaration, InterfaceMember, JavaType,
-    JumpStatement, LabeledStatement, LocalVariableDeclaration, MethodDeclaration, Modifier,
-    ModuleDeclaration, ModuleDirective, PackageDeclaration, Parameter, ReceiverParameter,
-    RecordComponent, RecordDeclaration, ReturnStatement, SourceSpan, Statement,
-    StaticInitializerBlock, SwitchCase, SwitchLabel, SwitchStatement, SynchronizedStatement,
-    ThrowStatement, TryStatement, TypeArgument, TypeDeclaration, TypeHeader, TypeParameter,
-    VariableDeclarator, WhileStatement,
+    walk_labeled_statement, walk_lambda_parameter, walk_local_variable_declaration, walk_method,
+    walk_module, walk_package, walk_parameter, walk_receiver_parameter, walk_record,
+    walk_record_component, walk_return_statement, walk_statement, walk_static_initializer_block,
+    walk_switch_case, walk_switch_expression, walk_switch_expression_case,
+    walk_switch_expression_label, walk_switch_label, walk_switch_pattern, walk_switch_statement,
+    walk_synchronized_statement, walk_throw_statement, walk_try_statement, walk_type_argument,
+    walk_type_declaration, walk_type_header, walk_type_parameter, walk_variable_declarator,
+    walk_while_statement, walk_yield_statement, Annotation, AnnotationArgument,
+    AnnotationDeclaration, AnnotationMember, AnnotationValue, AssertStatement, BlockStatement,
+    CatchClause, ClassDeclaration, ClassMember, CompilationUnit, ConstructorDeclaration,
+    DoWhileStatement, EmptyStatement, EnhancedForStatement, EnumConstant, EnumDeclaration,
+    ExpressionStatement, FieldDeclaration, ForStatement, IfStatement, ImportDeclaration,
+    InstanceInitializerBlock, InterfaceDeclaration, InterfaceMember, JavaType, JumpStatement,
+    LabeledStatement, LocalVariableDeclaration, MethodDeclaration, Modifier, ModuleDeclaration,
+    ModuleDirective, PackageDeclaration, Parameter, ReceiverParameter, RecordComponent,
+    RecordDeclaration, ReturnStatement, SourceSpan, Statement, StaticInitializerBlock, SwitchCase,
+    SwitchLabel, SwitchStatement, SynchronizedStatement, ThrowStatement, TryStatement,
+    TypeArgument, TypeDeclaration, TypeHeader, TypeParameter, VariableDeclarator, WhileStatement,
 };
 
 /// Options controlling optional details in structural AST output.
@@ -741,6 +742,58 @@ impl JavaVisitor for Printer<'_> {
         ControlFlow::Continue(())
     }
 
+    fn visit_yield_statement(&mut self, node: &super::YieldStatement) -> ControlFlow<()> {
+        self.line(
+            &format!("YieldStatement{}", self.fragment(Some(node.expression))),
+            Some(node.span),
+        );
+        walk_yield_statement(self, node)
+    }
+
+    fn visit_switch_expression(&mut self, node: &super::SwitchExpression) -> ControlFlow<()> {
+        self.open("SwitchExpression", Some(node.span));
+        let _ = walk_switch_expression(self, node);
+        self.close();
+        ControlFlow::Continue(())
+    }
+
+    fn visit_switch_expression_case(
+        &mut self,
+        node: &super::SwitchExpressionCase,
+    ) -> ControlFlow<()> {
+        self.open("SwitchExpressionCase", Some(node.span));
+        let _ = walk_switch_expression_case(self, node);
+        self.close();
+        ControlFlow::Continue(())
+    }
+
+    fn visit_switch_expression_label(
+        &mut self,
+        node: &super::SwitchExpressionLabel,
+    ) -> ControlFlow<()> {
+        self.line(
+            &format!("SwitchExpressionLabel default={}", node.is_default),
+            Some(node.span),
+        );
+        walk_switch_expression_label(self, node)
+    }
+
+    fn visit_switch_pattern(&mut self, node: &super::SwitchPattern) -> ControlFlow<()> {
+        self.line(
+            &format!("SwitchPattern {} {}", node.type_name, node.name),
+            Some(node.span),
+        );
+        walk_switch_pattern(self, node)
+    }
+
+    fn visit_lambda_parameter(&mut self, node: &super::LambdaParameter) -> ControlFlow<()> {
+        self.line(
+            &format!("LambdaParameter {} type={:?}", node.name, node.type_name),
+            Some(node.span),
+        );
+        walk_lambda_parameter(self, node)
+    }
+
     fn visit_annotation_expression(
         &mut self,
         node: &super::AnnotationExpression,
@@ -759,6 +812,42 @@ impl JavaVisitor for Printer<'_> {
                 format!("BinaryExpression {operator}")
             }
             AnnotationExpressionKind::Conditional { .. } => "ConditionalExpression".to_owned(),
+            AnnotationExpressionKind::Assignment { operator, .. } => {
+                format!("AssignmentExpression {operator}")
+            }
+            AnnotationExpressionKind::Cast { type_name, .. } => {
+                format!("CastExpression type={type_name}")
+            }
+            AnnotationExpressionKind::Postfix { operator, .. } => {
+                format!("PostfixExpression {operator}")
+            }
+            AnnotationExpressionKind::InstanceOf {
+                type_name, pattern, ..
+            } => {
+                format!("InstanceOfExpression type={type_name} pattern={pattern:?}")
+            }
+            AnnotationExpressionKind::FieldAccess { name, .. } => {
+                format!("FieldAccess {name}")
+            }
+            AnnotationExpressionKind::ArrayAccess { .. } => "ArrayAccess".to_owned(),
+            AnnotationExpressionKind::MethodInvocation { .. } => "MethodInvocation".to_owned(),
+            AnnotationExpressionKind::ObjectCreation { type_name, .. } => {
+                format!("ObjectCreation {type_name}")
+            }
+            AnnotationExpressionKind::ArrayCreation { type_name, .. } => {
+                format!("ArrayCreation {type_name}")
+            }
+            AnnotationExpressionKind::ArrayInitializer { .. } => "ArrayInitializer".to_owned(),
+            AnnotationExpressionKind::ConstructorInvocation { target, .. } => {
+                format!("ConstructorInvocation {target}")
+            }
+            AnnotationExpressionKind::Lambda(lambda) => {
+                format!("LambdaExpression parameters={}", lambda.parameters.len())
+            }
+            AnnotationExpressionKind::MethodReference { member, .. } => {
+                format!("MethodReference {member}")
+            }
+            AnnotationExpressionKind::Switch(_) => "SwitchExpression".to_owned(),
         };
         self.open(&label, Some(node.span));
         let _ = walk_annotation_expression(self, node);
