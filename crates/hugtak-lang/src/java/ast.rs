@@ -119,17 +119,196 @@ pub enum ClassMember {
     NestedType(Box<TypeDeclaration>),
 }
 
-/// A static initializer block. Its body remains an opaque source span.
+/// A block and the nested blocks directly contained in it.
+///
+/// Non-block statements remain source-backed and are not represented yet.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct StaticInitializerBlock {
-    pub body: SourceSpan,
+pub struct BlockStatement {
+    pub statements: Vec<Statement>,
     pub span: SourceSpan,
 }
 
-/// An instance initializer block. Its body remains an opaque source span.
+/// A statement node currently supported by the incremental statement parser.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Statement {
+    Block(BlockStatement),
+    LocalVariableDeclaration(LocalVariableDeclaration),
+    Empty(EmptyStatement),
+    Expression(ExpressionStatement),
+    If(IfStatement),
+    While(WhileStatement),
+    DoWhile(DoWhileStatement),
+    For(ForStatement),
+    EnhancedFor(EnhancedForStatement),
+    Break(JumpStatement),
+    Continue(JumpStatement),
+    Labeled(LabeledStatement),
+    Return(ReturnStatement),
+    Throw(ThrowStatement),
+    Assert(AssertStatement),
+    Try(TryStatement),
+    Synchronized(SynchronizedStatement),
+    Switch(SwitchStatement),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SwitchStatement {
+    pub selector: SourceSpan,
+    pub cases: Vec<SwitchCase>,
+    pub span: SourceSpan,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SwitchCase {
+    pub labels: Vec<SwitchLabel>,
+    pub statements: Vec<Statement>,
+    pub span: SourceSpan,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SwitchLabel {
+    pub expression: Option<SourceSpan>,
+    pub is_default: bool,
+    pub is_rule: bool,
+    pub span: SourceSpan,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SynchronizedStatement {
+    pub expression: SourceSpan,
+    pub body: BlockStatement,
+    pub span: SourceSpan,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TryStatement {
+    pub resources: Vec<SourceSpan>,
+    pub body: BlockStatement,
+    pub catches: Vec<CatchClause>,
+    pub finally_block: Option<BlockStatement>,
+    pub span: SourceSpan,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CatchClause {
+    pub parameter: SourceSpan,
+    pub body: BlockStatement,
+    pub span: SourceSpan,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReturnStatement {
+    pub expression: Option<SourceSpan>,
+    pub span: SourceSpan,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ThrowStatement {
+    pub expression: SourceSpan,
+    pub span: SourceSpan,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AssertStatement {
+    /// The condition and optional detail expression remain source-backed.
+    pub expression: SourceSpan,
+    pub span: SourceSpan,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct JumpStatement {
+    pub label: Option<String>,
+    pub span: SourceSpan,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LabeledStatement {
+    pub label: String,
+    pub statement: Box<Statement>,
+    pub span: SourceSpan,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ForStatement {
+    pub initializer: Option<SourceSpan>,
+    pub condition: Option<SourceSpan>,
+    pub update: Option<SourceSpan>,
+    pub body: Box<Statement>,
+    pub span: SourceSpan,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EnhancedForStatement {
+    pub variable: SourceSpan,
+    pub iterable: SourceSpan,
+    pub body: Box<Statement>,
+    pub span: SourceSpan,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WhileStatement {
+    pub condition: SourceSpan,
+    pub body: Box<Statement>,
+    pub span: SourceSpan,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DoWhileStatement {
+    pub body: Box<Statement>,
+    pub condition: SourceSpan,
+    pub span: SourceSpan,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IfStatement {
+    pub condition: SourceSpan,
+    pub then_branch: Box<Statement>,
+    pub else_branch: Option<Box<Statement>>,
+    pub span: SourceSpan,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EmptyStatement {
+    pub span: SourceSpan,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExpressionStatement {
+    pub expression: SourceSpan,
+    pub span: SourceSpan,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LocalVariableDeclaration {
+    pub type_name: String,
+    pub is_var: bool,
+    pub ty: JavaType,
+    pub annotations: Vec<Annotation>,
+    pub modifiers: Vec<Modifier>,
+    pub declarators: Vec<VariableDeclarator>,
+    pub span: SourceSpan,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VariableDeclarator {
+    pub name: String,
+    pub initializer: Option<SourceSpan>,
+    pub span: SourceSpan,
+}
+
+/// A static initializer block. Its source span is retained alongside its AST.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StaticInitializerBlock {
+    pub body: SourceSpan,
+    pub block: BlockStatement,
+    pub span: SourceSpan,
+}
+
+/// An instance initializer block. Its source span is retained alongside its AST.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InstanceInitializerBlock {
     pub body: SourceSpan,
+    pub block: BlockStatement,
     pub span: SourceSpan,
 }
 
@@ -157,6 +336,7 @@ pub struct MethodDeclaration {
     pub visibility: Visibility,
     pub modifiers: Vec<Modifier>,
     pub body: Option<SourceSpan>,
+    pub body_ast: Option<BlockStatement>,
     pub span: SourceSpan,
 }
 
@@ -171,6 +351,7 @@ pub struct ConstructorDeclaration {
     pub visibility: Visibility,
     pub modifiers: Vec<Modifier>,
     pub body: Option<SourceSpan>,
+    pub body_ast: Option<BlockStatement>,
     pub span: SourceSpan,
 }
 

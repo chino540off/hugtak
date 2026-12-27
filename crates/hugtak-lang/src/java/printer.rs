@@ -9,17 +9,28 @@ use std::ops::ControlFlow;
 use super::visitor::JavaVisitor;
 use super::{
     walk_annotation, walk_annotation_argument, walk_annotation_expression, walk_annotation_member,
-    walk_annotation_value, walk_class, walk_class_member, walk_constructor, walk_enum,
-    walk_enum_constant, walk_field, walk_instance_initializer_block, walk_interface,
-    walk_interface_member, walk_java_type, walk_method, walk_module, walk_package, walk_parameter,
-    walk_receiver_parameter, walk_record, walk_record_component, walk_static_initializer_block,
-    walk_type_argument, walk_type_declaration, walk_type_header, walk_type_parameter, Annotation,
-    AnnotationArgument, AnnotationDeclaration, AnnotationMember, AnnotationValue, ClassDeclaration,
-    ClassMember, CompilationUnit, ConstructorDeclaration, EnumConstant, EnumDeclaration,
-    FieldDeclaration, ImportDeclaration, InstanceInitializerBlock, InterfaceDeclaration,
-    InterfaceMember, JavaType, MethodDeclaration, Modifier, ModuleDeclaration, ModuleDirective,
-    PackageDeclaration, Parameter, ReceiverParameter, RecordComponent, RecordDeclaration,
-    SourceSpan, StaticInitializerBlock, TypeArgument, TypeDeclaration, TypeHeader, TypeParameter,
+    walk_annotation_value, walk_assert_statement, walk_block_statement, walk_catch_clause,
+    walk_class, walk_class_member, walk_constructor, walk_do_while_statement, walk_empty_statement,
+    walk_enhanced_for_statement, walk_enum, walk_enum_constant, walk_expression_statement,
+    walk_field, walk_for_statement, walk_if_statement, walk_instance_initializer_block,
+    walk_interface, walk_interface_member, walk_java_type, walk_jump_statement,
+    walk_labeled_statement, walk_local_variable_declaration, walk_method, walk_module,
+    walk_package, walk_parameter, walk_receiver_parameter, walk_record, walk_record_component,
+    walk_return_statement, walk_statement, walk_static_initializer_block, walk_switch_case,
+    walk_switch_label, walk_switch_statement, walk_synchronized_statement, walk_throw_statement,
+    walk_try_statement, walk_type_argument, walk_type_declaration, walk_type_header,
+    walk_type_parameter, walk_variable_declarator, walk_while_statement, Annotation,
+    AnnotationArgument, AnnotationDeclaration, AnnotationMember, AnnotationValue, AssertStatement,
+    BlockStatement, CatchClause, ClassDeclaration, ClassMember, CompilationUnit,
+    ConstructorDeclaration, DoWhileStatement, EmptyStatement, EnhancedForStatement, EnumConstant,
+    EnumDeclaration, ExpressionStatement, FieldDeclaration, ForStatement, IfStatement,
+    ImportDeclaration, InstanceInitializerBlock, InterfaceDeclaration, InterfaceMember, JavaType,
+    JumpStatement, LabeledStatement, LocalVariableDeclaration, MethodDeclaration, Modifier,
+    ModuleDeclaration, ModuleDirective, PackageDeclaration, Parameter, ReceiverParameter,
+    RecordComponent, RecordDeclaration, ReturnStatement, SourceSpan, Statement,
+    StaticInitializerBlock, SwitchCase, SwitchLabel, SwitchStatement, SynchronizedStatement,
+    ThrowStatement, TryStatement, TypeArgument, TypeDeclaration, TypeHeader, TypeParameter,
+    VariableDeclarator, WhileStatement,
 };
 
 /// Options controlling optional details in structural AST output.
@@ -316,6 +327,239 @@ impl JavaVisitor for Printer<'_> {
         let _ = walk_constructor(self, node);
         self.close();
         ControlFlow::Continue(())
+    }
+
+    fn visit_block_statement(&mut self, node: &BlockStatement) -> ControlFlow<()> {
+        self.open("BlockStatement", Some(node.span));
+        let _ = walk_block_statement(self, node);
+        self.close();
+        ControlFlow::Continue(())
+    }
+
+    fn visit_switch_statement(&mut self, node: &SwitchStatement) -> ControlFlow<()> {
+        self.open(
+            &format!("SwitchStatement{}", self.fragment(Some(node.selector))),
+            Some(node.span),
+        );
+        let _ = walk_switch_statement(self, node);
+        self.close();
+        ControlFlow::Continue(())
+    }
+
+    fn visit_switch_case(&mut self, node: &SwitchCase) -> ControlFlow<()> {
+        self.open("SwitchCase", Some(node.span));
+        let _ = walk_switch_case(self, node);
+        self.close();
+        ControlFlow::Continue(())
+    }
+
+    fn visit_switch_label(&mut self, node: &SwitchLabel) -> ControlFlow<()> {
+        self.line(
+            &format!(
+                "SwitchLabel default={} rule={}{}",
+                node.is_default,
+                node.is_rule,
+                self.fragment(node.expression)
+            ),
+            Some(node.span),
+        );
+        walk_switch_label(self, node)
+    }
+
+    fn visit_synchronized_statement(&mut self, node: &SynchronizedStatement) -> ControlFlow<()> {
+        self.open(
+            &format!(
+                "SynchronizedStatement{}",
+                self.fragment(Some(node.expression))
+            ),
+            Some(node.span),
+        );
+        let _ = walk_synchronized_statement(self, node);
+        self.close();
+        ControlFlow::Continue(())
+    }
+
+    fn visit_try_statement(&mut self, node: &TryStatement) -> ControlFlow<()> {
+        let resources = node
+            .resources
+            .iter()
+            .map(|resource| self.fragment(Some(*resource)))
+            .collect::<Vec<_>>()
+            .join(", ");
+        self.open(
+            &format!("TryStatement resources=[{resources}]"),
+            Some(node.span),
+        );
+        let _ = walk_try_statement(self, node);
+        self.close();
+        ControlFlow::Continue(())
+    }
+
+    fn visit_catch_clause(&mut self, node: &CatchClause) -> ControlFlow<()> {
+        self.open(
+            &format!("CatchClause{}", self.fragment(Some(node.parameter))),
+            Some(node.span),
+        );
+        let _ = walk_catch_clause(self, node);
+        self.close();
+        ControlFlow::Continue(())
+    }
+
+    fn visit_return_statement(&mut self, node: &ReturnStatement) -> ControlFlow<()> {
+        self.line(
+            &format!("ReturnStatement{}", self.fragment(node.expression)),
+            Some(node.span),
+        );
+        walk_return_statement(self, node)
+    }
+
+    fn visit_throw_statement(&mut self, node: &ThrowStatement) -> ControlFlow<()> {
+        self.line(
+            &format!("ThrowStatement{}", self.fragment(Some(node.expression))),
+            Some(node.span),
+        );
+        walk_throw_statement(self, node)
+    }
+
+    fn visit_assert_statement(&mut self, node: &AssertStatement) -> ControlFlow<()> {
+        self.line(
+            &format!("AssertStatement{}", self.fragment(Some(node.expression))),
+            Some(node.span),
+        );
+        walk_assert_statement(self, node)
+    }
+
+    fn visit_break_statement(&mut self, node: &JumpStatement) -> ControlFlow<()> {
+        self.line(
+            &format!("BreakStatement label={:?}", node.label),
+            Some(node.span),
+        );
+        walk_jump_statement(self, node)
+    }
+
+    fn visit_continue_statement(&mut self, node: &JumpStatement) -> ControlFlow<()> {
+        self.line(
+            &format!("ContinueStatement label={:?}", node.label),
+            Some(node.span),
+        );
+        walk_jump_statement(self, node)
+    }
+
+    fn visit_labeled_statement(&mut self, node: &LabeledStatement) -> ControlFlow<()> {
+        self.open(&format!("LabeledStatement {}", node.label), Some(node.span));
+        let _ = walk_labeled_statement(self, node);
+        self.close();
+        ControlFlow::Continue(())
+    }
+
+    fn visit_for_statement(&mut self, node: &ForStatement) -> ControlFlow<()> {
+        self.open(
+            &format!(
+                "ForStatement init={} condition={} update={}",
+                node.initializer.is_some(),
+                node.condition.is_some(),
+                node.update.is_some()
+            ),
+            Some(node.span),
+        );
+        let _ = walk_for_statement(self, node);
+        self.close();
+        ControlFlow::Continue(())
+    }
+
+    fn visit_enhanced_for_statement(&mut self, node: &EnhancedForStatement) -> ControlFlow<()> {
+        self.open(
+            &format!(
+                "EnhancedForStatement variable={} iterable={}",
+                self.fragment(Some(node.variable)),
+                self.fragment(Some(node.iterable))
+            ),
+            Some(node.span),
+        );
+        let _ = walk_enhanced_for_statement(self, node);
+        self.close();
+        ControlFlow::Continue(())
+    }
+
+    fn visit_while_statement(&mut self, node: &WhileStatement) -> ControlFlow<()> {
+        self.open(
+            &format!("WhileStatement{}", self.fragment(Some(node.condition))),
+            Some(node.span),
+        );
+        let _ = walk_while_statement(self, node);
+        self.close();
+        ControlFlow::Continue(())
+    }
+
+    fn visit_do_while_statement(&mut self, node: &DoWhileStatement) -> ControlFlow<()> {
+        self.open(
+            &format!("DoWhileStatement{}", self.fragment(Some(node.condition))),
+            Some(node.span),
+        );
+        let _ = walk_do_while_statement(self, node);
+        self.close();
+        ControlFlow::Continue(())
+    }
+
+    fn visit_if_statement(&mut self, node: &IfStatement) -> ControlFlow<()> {
+        self.open(
+            &format!("IfStatement{}", self.fragment(Some(node.condition))),
+            Some(node.span),
+        );
+        let _ = walk_if_statement(self, node);
+        self.close();
+        ControlFlow::Continue(())
+    }
+
+    fn visit_empty_statement(&mut self, node: &EmptyStatement) -> ControlFlow<()> {
+        self.line("EmptyStatement", Some(node.span));
+        walk_empty_statement(self, node)
+    }
+
+    fn visit_expression_statement(&mut self, node: &ExpressionStatement) -> ControlFlow<()> {
+        self.line(
+            &format!(
+                "ExpressionStatement{}",
+                self.fragment(Some(node.expression))
+            ),
+            Some(node.span),
+        );
+        walk_expression_statement(self, node)
+    }
+
+    fn visit_local_variable_declaration(
+        &mut self,
+        node: &LocalVariableDeclaration,
+    ) -> ControlFlow<()> {
+        self.open(
+            &format!(
+                "LocalVariableDeclaration type={} inferred={} modifiers={:?}{}",
+                node.type_name,
+                node.is_var,
+                node.modifiers,
+                self.annotations(&node.annotations)
+            ),
+            Some(node.span),
+        );
+        let _ = walk_local_variable_declaration(self, node);
+        self.close();
+        ControlFlow::Continue(())
+    }
+
+    fn visit_variable_declarator(&mut self, node: &VariableDeclarator) -> ControlFlow<()> {
+        self.line(
+            &format!(
+                "VariableDeclarator {}{}",
+                node.name,
+                self.fragment(node.initializer)
+            ),
+            Some(node.span),
+        );
+        walk_variable_declarator(self, node)
+    }
+
+    fn visit_statement(&mut self, node: &Statement) -> ControlFlow<()> {
+        walk_statement(self, node)
     }
 
     fn visit_static_initializer_block(&mut self, node: &StaticInitializerBlock) -> ControlFlow<()> {
