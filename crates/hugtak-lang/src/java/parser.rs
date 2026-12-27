@@ -1102,9 +1102,15 @@ fn parse_annotation_member(pair: Pair<Rule>) -> AnnotationMember {
 
 fn parse_parameters(pair: Pair<Rule>) -> Vec<Parameter> {
     pair.into_inner()
-        .filter(|p| p.as_rule() == Rule::formal_parameter)
+        .filter(|p| {
+            matches!(
+                p.as_rule(),
+                Rule::formal_parameter | Rule::varargs_parameter
+            )
+        })
         .map(|param| {
             let parameter_span = span(&param);
+            let is_varargs = param.as_rule() == Rule::varargs_parameter;
             let mut type_name = String::new();
             let mut ty = None;
             let mut name = String::new();
@@ -1125,6 +1131,7 @@ fn parse_parameters(pair: Pair<Rule>) -> Vec<Parameter> {
                 type_name,
                 ty: ty.expect("formal parameter has a type"),
                 annotations,
+                is_varargs,
                 span: parameter_span,
             }
         })

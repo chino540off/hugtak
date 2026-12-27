@@ -178,6 +178,7 @@ pub struct Parameter {
     pub annotations: Vec<Annotation>,
     pub type_name: String,
     pub ty: JavaType,
+    pub is_varargs: bool,
     pub span: SourceSpan,
 }
 

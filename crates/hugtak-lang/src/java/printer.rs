@@ -340,9 +340,10 @@ impl JavaVisitor for Printer<'_> {
     fn visit_parameter(&mut self, node: &Parameter) -> ControlFlow<()> {
         self.open(
             &format!(
-                "Parameter {} type={}{}",
+                "Parameter {} type={}{}{}",
                 node.name,
                 node.type_name,
+                if node.is_varargs { "..." } else { "" },
                 self.annotations(&node.annotations)
             ),
             Some(node.span),

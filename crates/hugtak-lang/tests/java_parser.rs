@@ -301,6 +301,41 @@ fn rejects_incomplete_initializers_and_interface_initializer_blocks() {
 }
 
 #[test]
+fn distinguishes_varargs_parameters_from_array_parameters() {
+    let source = "class Example { void arrays(String[] values) {} void varargs(String... values) {} void mixed(int count, String... values) {} }";
+    let unit = parse(source).unwrap();
+    let TypeDeclaration::Class(class) = &unit.types[0] else {
+        panic!("expected class declaration");
+    };
+
+    let methods: Vec<_> = class
+        .members
+        .iter()
+        .filter_map(|member| match member {
+            ClassMember::Method(method) => Some(method),
+            _ => None,
+        })
+        .collect();
+
+    assert!(!methods[0].parameters[0].is_varargs);
+    assert_eq!(methods[0].parameters[0].ty.array_dimensions, 1);
+    assert!(methods[1].parameters[0].is_varargs);
+    assert_eq!(methods[1].parameters[0].type_name, "String");
+    assert_eq!(
+        methods[1].parameters[0].span.as_str(&unit.source.text),
+        "String... values"
+    );
+    assert!(methods[2].parameters[1].is_varargs);
+    assert!(!methods[2].parameters[0].is_varargs);
+}
+
+#[test]
+fn requires_varargs_parameter_to_be_last() {
+    assert!(parse("class Example { void invalid(String... values, int count) {} }").is_err());
+    assert!(parse("class Example { void invalid(String... first, String... second) {} }").is_err());
+}
+
+#[test]
 fn defaults_to_java_25_without_preview_features() {
     let unit = parse("class Sample {}").unwrap();
 
