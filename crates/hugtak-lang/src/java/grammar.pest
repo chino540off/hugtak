@@ -119,7 +119,14 @@ conditional_question = { "?" }
 conditional_colon = { ":" }
 
 block = { "{" ~ block_item* ~ "}" }
-block_item = _{ block | local_variable_declaration | string_literal | char_literal | line_comment | block_comment | (!("{" | "}") ~ ANY) }
+block_item = _{ block | local_variable_declaration | empty_statement | expression_statement | string_literal | char_literal | line_comment | block_comment | (!("{" | "}") ~ ANY) }
+empty_statement = { ";" }
+expression_statement = { statement_expression ~ ";" }
+statement_expression = { statement_expression_item+ }
+statement_expression_item = _{ string_literal | char_literal | statement_expression_parentheses | statement_expression_brackets | statement_expression_braces | !(";" | "{" | "}") ~ ANY }
+statement_expression_parentheses = { "(" ~ statement_expression_item* ~ ")" }
+statement_expression_brackets = { "[" ~ statement_expression_item* ~ "]" }
+statement_expression_braces = { "{" ~ statement_expression_item* ~ "}" }
 local_variable_declaration = { variable_modifiers ~ type_name ~ local_variable_declarator ~ ("," ~ local_variable_declarator)* ~ ";" }
 local_variable_declarator = { identifier ~ ("=" ~ field_initializer)? }
 string_literal = _{ "\"" ~ ("\\" ~ ANY | !("\"" | "\r" | "

@@ -133,6 +133,19 @@ pub struct BlockStatement {
 pub enum Statement {
     Block(BlockStatement),
     LocalVariableDeclaration(LocalVariableDeclaration),
+    Empty(EmptyStatement),
+    Expression(ExpressionStatement),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EmptyStatement {
+    pub span: SourceSpan,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExpressionStatement {
+    pub expression: SourceSpan,
+    pub span: SourceSpan,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -781,6 +781,21 @@ fn parse_block(pair: Pair<Rule>) -> BlockStatement {
                     parse_local_variable_declaration(child),
                 ));
             }
+            Rule::empty_statement => {
+                statements.push(Statement::Empty(EmptyStatement { span: span(&child) }));
+            }
+            Rule::expression_statement => {
+                let statement_span = span(&child);
+                let expression = child
+                    .into_inner()
+                    .find(|part| part.as_rule() == Rule::statement_expression)
+                    .map(|part| span(&part))
+                    .expect("expression statement has an expression");
+                statements.push(Statement::Expression(ExpressionStatement {
+                    expression,
+                    span: statement_span,
+                }));
+            }
             _ => {}
         }
     }

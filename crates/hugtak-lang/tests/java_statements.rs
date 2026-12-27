@@ -190,3 +190,35 @@ fn marks_var_local_variable_declarations_as_inferred() {
     let output = print_java_ast(&unit, JavaAstPrinterOptions::default());
     assert!(output.contains("inferred=true"));
 }
+
+#[test]
+fn parses_expression_and_empty_statements_in_source_order() {
+    let source = "class Example { void run() { call(); ; value = 2; } }";
+    let unit = parse(source).unwrap();
+    let hugtak_lang::java::TypeDeclaration::Class(class) = &unit.types[0] else {
+        panic!("expected class declaration");
+    };
+    let ClassMember::Method(method) = &class.members[0] else {
+        panic!("expected method declaration");
+    };
+    let statements = &method.body_ast.as_ref().unwrap().statements;
+
+    assert_eq!(statements.len(), 3);
+    let hugtak_lang::java::Statement::Expression(first) = &statements[0] else {
+        panic!("expected expression statement");
+    };
+    assert_eq!(first.expression.as_str(source).trim(), "call()");
+    assert!(matches!(statements[1], hugtak_lang::java::Statement::Empty(_)));
+    let hugtak_lang::java::Statement::Expression(last) = &statements[2] else {
+        panic!("expected expression statement");
+    };
+    assert_eq!(last.expression.as_str(source).trim(), "value = 2");
+}
+
+#[test]
+fn structural_printer_distinguishes_expression_and_empty_statements() {
+    let unit = parse("class Example { void run() { call(); ; } }").unwrap();
+    let output = print_java_ast(&unit, JavaAstPrinterOptions::default());
+    assert!(output.contains("ExpressionStatement"));
+    assert!(output.contains("EmptyStatement"));
+}

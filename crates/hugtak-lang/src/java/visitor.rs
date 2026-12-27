@@ -9,7 +9,7 @@ use std::ops::ControlFlow;
 use super::{
     Annotation, AnnotationArgument, AnnotationDeclaration, AnnotationExpression, AnnotationMember,
     AnnotationValue, BlockStatement, ClassDeclaration, ClassMember, CompilationUnit,
-    LocalVariableDeclaration, VariableDeclarator,
+    EmptyStatement, ExpressionStatement, LocalVariableDeclaration, VariableDeclarator,
     ConstructorDeclaration, EnumConstant, EnumDeclaration, FieldDeclaration, ImportDeclaration,
     InstanceInitializerBlock, InterfaceDeclaration, InterfaceMember, JavaType, MethodDeclaration,
     ModuleDeclaration, ModuleDirective, PackageDeclaration, Parameter, ReceiverParameter,
@@ -145,6 +145,23 @@ pub trait JavaVisitor {
         Self: Sized,
     {
         walk_block_statement(self, node)
+    }
+
+    fn visit_empty_statement(&mut self, node: &EmptyStatement) -> ControlFlow<Self::Break>
+    where
+        Self: Sized,
+    {
+        walk_empty_statement(self, node)
+    }
+
+    fn visit_expression_statement(
+        &mut self,
+        node: &ExpressionStatement,
+    ) -> ControlFlow<Self::Break>
+    where
+        Self: Sized,
+    {
+        walk_expression_statement(self, node)
     }
 
     fn visit_local_variable_declaration(
@@ -469,7 +486,23 @@ pub fn walk_statement<V: JavaVisitor>(v: &mut V, n: &Statement) -> ControlFlow<V
         Statement::LocalVariableDeclaration(value) => {
             v.visit_local_variable_declaration(value)
         }
+        Statement::Empty(value) => v.visit_empty_statement(value),
+        Statement::Expression(value) => v.visit_expression_statement(value),
     }
+}
+
+pub fn walk_empty_statement<V: JavaVisitor>(
+    _v: &mut V,
+    _n: &EmptyStatement,
+) -> ControlFlow<V::Break> {
+    ControlFlow::Continue(())
+}
+
+pub fn walk_expression_statement<V: JavaVisitor>(
+    _v: &mut V,
+    _n: &ExpressionStatement,
+) -> ControlFlow<V::Break> {
+    ControlFlow::Continue(())
 }
 
 pub fn walk_local_variable_declaration<V: JavaVisitor>(
