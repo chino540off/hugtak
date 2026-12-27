@@ -790,6 +790,7 @@ fn parse_block(pair: Pair<Rule>) -> BlockStatement {
             | Rule::assert_statement
             | Rule::try_with_resources_statement
             | Rule::try_statement
+            | Rule::synchronized_statement
             | Rule::empty_statement
             | Rule::expression_statement => statements.push(parse_statement(child)),
             _ => {}
@@ -834,7 +835,28 @@ fn parse_statement(pair: Pair<Rule>) -> Statement {
         Rule::try_statement | Rule::try_with_resources_statement => {
             Statement::Try(parse_try_statement(pair))
         }
+        Rule::synchronized_statement => {
+            Statement::Synchronized(parse_synchronized_statement(pair))
+        }
         _ => unreachable!("only supported statement rules are passed here"),
+    }
+}
+
+fn parse_synchronized_statement(pair: Pair<Rule>) -> SynchronizedStatement {
+    let source_span = span(&pair);
+    let mut expression = None;
+    let mut body = None;
+    for child in pair.into_inner() {
+        match child.as_rule() {
+            Rule::condition_text => expression = Some(span(&child)),
+            Rule::block => body = Some(parse_block(child)),
+            _ => {}
+        }
+    }
+    SynchronizedStatement {
+        expression: expression.expect("synchronized statement has an expression"),
+        body: body.expect("synchronized statement has a block"),
+        span: source_span,
     }
 }
 
@@ -960,6 +982,7 @@ fn parse_labeled_statement(pair: Pair<Rule>) -> LabeledStatement {
             | Rule::assert_statement
             | Rule::try_with_resources_statement
             | Rule::try_statement
+            | Rule::synchronized_statement
             | Rule::empty_statement
             | Rule::expression_statement => statement = Some(Box::new(parse_statement(child))),
             _ => {}
@@ -1003,6 +1026,7 @@ fn parse_for_statement(pair: Pair<Rule>) -> ForStatement {
             | Rule::assert_statement
             | Rule::try_with_resources_statement
             | Rule::try_statement
+            | Rule::synchronized_statement
             | Rule::empty_statement
             | Rule::expression_statement => body = Some(Box::new(parse_statement(child))),
             _ => {}
@@ -1040,6 +1064,7 @@ fn parse_enhanced_for_statement(pair: Pair<Rule>) -> EnhancedForStatement {
             | Rule::assert_statement
             | Rule::try_with_resources_statement
             | Rule::try_statement
+            | Rule::synchronized_statement
             | Rule::empty_statement
             | Rule::expression_statement => body = Some(Box::new(parse_statement(child))),
             _ => {}
@@ -1074,6 +1099,7 @@ fn parse_while_statement(pair: Pair<Rule>) -> WhileStatement {
             | Rule::assert_statement
             | Rule::try_with_resources_statement
             | Rule::try_statement
+            | Rule::synchronized_statement
             | Rule::empty_statement
             | Rule::expression_statement => body = Some(Box::new(parse_statement(child))),
             _ => {}
@@ -1107,6 +1133,7 @@ fn parse_do_while_statement(pair: Pair<Rule>) -> DoWhileStatement {
             | Rule::assert_statement
             | Rule::try_with_resources_statement
             | Rule::try_statement
+            | Rule::synchronized_statement
             | Rule::empty_statement
             | Rule::expression_statement => body = Some(Box::new(parse_statement(child))),
             _ => {}
@@ -1140,6 +1167,7 @@ fn parse_if_statement(pair: Pair<Rule>) -> IfStatement {
             | Rule::assert_statement
             | Rule::try_with_resources_statement
             | Rule::try_statement
+            | Rule::synchronized_statement
             | Rule::empty_statement
             | Rule::expression_statement => branches.push(Box::new(parse_statement(child))),
             _ => {}

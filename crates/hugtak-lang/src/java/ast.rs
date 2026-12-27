@@ -147,6 +147,14 @@ pub enum Statement {
     Throw(ThrowStatement),
     Assert(AssertStatement),
     Try(TryStatement),
+    Synchronized(SynchronizedStatement),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SynchronizedStatement {
+    pub expression: SourceSpan,
+    pub body: BlockStatement,
+    pub span: SourceSpan,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

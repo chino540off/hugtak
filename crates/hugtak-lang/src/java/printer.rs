@@ -10,7 +10,8 @@ use super::visitor::JavaVisitor;
 use super::{
     walk_annotation, walk_annotation_argument, walk_annotation_expression, walk_annotation_member,
     walk_annotation_value, walk_block_statement, walk_empty_statement,
-    walk_expression_statement, walk_try_statement, walk_catch_clause, walk_return_statement,
+    walk_expression_statement, walk_synchronized_statement, walk_try_statement, walk_catch_clause,
+    walk_return_statement,
     walk_throw_statement,
     walk_assert_statement, walk_jump_statement, walk_labeled_statement,
     walk_for_statement, walk_enhanced_for_statement,
@@ -25,7 +26,7 @@ use super::{
     AnnotationValue, BlockStatement, ClassDeclaration, ClassMember, CompilationUnit,
     DoWhileStatement, EmptyStatement, EnhancedForStatement, ExpressionStatement, ForStatement,
     AssertStatement, CatchClause, IfStatement, JumpStatement, LabeledStatement, ReturnStatement,
-    ThrowStatement, TryStatement,
+    ThrowStatement, SynchronizedStatement, TryStatement,
     ConstructorDeclaration, EnumConstant, EnumDeclaration, FieldDeclaration, ImportDeclaration,
     InstanceInitializerBlock, InterfaceDeclaration, InterfaceMember, JavaType, LocalVariableDeclaration,
     MethodDeclaration,
@@ -334,6 +335,22 @@ impl JavaVisitor for Printer<'_> {
     fn visit_block_statement(&mut self, node: &BlockStatement) -> ControlFlow<()> {
         self.open("BlockStatement", Some(node.span));
         let _ = walk_block_statement(self, node);
+        self.close();
+        ControlFlow::Continue(())
+    }
+
+    fn visit_synchronized_statement(
+        &mut self,
+        node: &SynchronizedStatement,
+    ) -> ControlFlow<()> {
+        self.open(
+            &format!(
+                "SynchronizedStatement{}",
+                self.fragment(Some(node.expression))
+            ),
+            Some(node.span),
+        );
+        let _ = walk_synchronized_statement(self, node);
         self.close();
         ControlFlow::Continue(())
     }

@@ -11,7 +11,7 @@ use super::{
     AnnotationValue, BlockStatement, ClassDeclaration, ClassMember, CompilationUnit,
     DoWhileStatement, EmptyStatement, EnhancedForStatement, ExpressionStatement, ForStatement,
     AssertStatement, CatchClause, IfStatement, JumpStatement, LabeledStatement,
-    LocalVariableDeclaration, ReturnStatement, ThrowStatement, TryStatement,
+    LocalVariableDeclaration, ReturnStatement, ThrowStatement, SynchronizedStatement, TryStatement,
     WhileStatement,
     VariableDeclarator,
     ConstructorDeclaration, EnumConstant, EnumDeclaration, FieldDeclaration, ImportDeclaration,
@@ -149,6 +149,16 @@ pub trait JavaVisitor {
         Self: Sized,
     {
         walk_block_statement(self, node)
+    }
+
+    fn visit_synchronized_statement(
+        &mut self,
+        node: &SynchronizedStatement,
+    ) -> ControlFlow<Self::Break>
+    where
+        Self: Sized,
+    {
+        walk_synchronized_statement(self, node)
     }
 
     fn visit_try_statement(&mut self, node: &TryStatement) -> ControlFlow<Self::Break>
@@ -604,7 +614,15 @@ pub fn walk_statement<V: JavaVisitor>(v: &mut V, n: &Statement) -> ControlFlow<V
         Statement::Throw(value) => v.visit_throw_statement(value),
         Statement::Assert(value) => v.visit_assert_statement(value),
         Statement::Try(value) => v.visit_try_statement(value),
+        Statement::Synchronized(value) => v.visit_synchronized_statement(value),
     }
+}
+
+pub fn walk_synchronized_statement<V: JavaVisitor>(
+    v: &mut V,
+    n: &SynchronizedStatement,
+) -> ControlFlow<V::Break> {
+    v.visit_block_statement(&n.body)
 }
 
 pub fn walk_try_statement<V: JavaVisitor>(

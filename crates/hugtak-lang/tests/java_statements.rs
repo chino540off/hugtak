@@ -488,3 +488,30 @@ fn structural_printer_includes_try_resources() {
     let output = print_java_ast(&unit, JavaAstPrinterOptions::default());
     assert!(output.contains("TryStatement resources="));
 }
+
+#[test]
+fn parses_synchronized_statements() {
+    let source = "class Example { void run() { synchronized (lock) { work(); } } }";
+    let unit = parse(source).unwrap();
+    let hugtak_lang::java::TypeDeclaration::Class(class) = &unit.types[0] else {
+        panic!("expected class declaration");
+    };
+    let ClassMember::Method(method) = &class.members[0] else {
+        panic!("expected method declaration");
+    };
+    let hugtak_lang::java::Statement::Synchronized(statement) =
+        &method.body_ast.as_ref().unwrap().statements[0]
+    else {
+        panic!("expected synchronized statement");
+    };
+
+    assert_eq!(statement.expression.as_str(source).trim(), "lock");
+    assert_eq!(statement.body.statements.len(), 1);
+}
+
+#[test]
+fn structural_printer_includes_synchronized_statements() {
+    let unit = parse("class Example { void run() { synchronized (lock) { work(); } } }").unwrap();
+    let output = print_java_ast(&unit, JavaAstPrinterOptions::default());
+    assert!(output.contains("SynchronizedStatement"));
+}
