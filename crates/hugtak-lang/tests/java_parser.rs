@@ -386,6 +386,32 @@ fn rejects_receiver_parameters_after_regular_parameters_or_more_than_once() {
 }
 
 #[test]
+fn preserves_parameter_modifiers_and_varargs_ellipsis_annotations() {
+    let source = "class Example { void method(final int count, @Param final String @Ellipsis ... values) {} }";
+    let unit = parse(source).unwrap();
+    let TypeDeclaration::Class(class) = &unit.types[0] else {
+        panic!("expected class declaration");
+    };
+    let ClassMember::Method(method) = &class.members[0] else {
+        panic!("expected method");
+    };
+
+    let fixed = &method.parameters[0];
+    assert!(fixed.modifiers.contains(&Modifier::Final));
+    assert!(!fixed.is_varargs);
+
+    let varargs = &method.parameters[1];
+    assert!(varargs.is_varargs);
+    assert!(varargs.modifiers.contains(&Modifier::Final));
+    assert_eq!(varargs.annotations[0].name, "Param");
+    assert_eq!(varargs.ellipsis_annotations[0].name, "Ellipsis");
+    assert_eq!(
+        varargs.span.as_str(&unit.source.text),
+        "@Param final String @Ellipsis ... values"
+    );
+}
+
+#[test]
 fn defaults_to_java_25_without_preview_features() {
     let unit = parse("class Sample {}").unwrap();
 

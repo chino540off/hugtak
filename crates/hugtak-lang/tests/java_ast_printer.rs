@@ -61,6 +61,17 @@ fn prints_modules_annotations_records_enums_and_nested_types() {
 }
 
 #[test]
+fn prints_parameter_modifiers_and_varargs_annotations() {
+    let unit = parse("class Example { void method(@Param final String @Ellipsis ... values) {} }")
+        .unwrap();
+    let output = print_java_ast(&unit, JavaAstPrinterOptions::default());
+
+    assert!(output.contains("Parameter values final type=String..."));
+    assert!(output.contains("@Param"));
+    assert!(output.contains("@Ellipsis"));
+}
+
+#[test]
 fn prints_receiver_parameters() {
     let unit = parse("class Example { void method(Example this, String value) {} }").unwrap();
     let output = print_java_ast(&unit, JavaAstPrinterOptions::default());

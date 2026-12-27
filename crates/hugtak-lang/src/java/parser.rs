@@ -1162,9 +1162,24 @@ fn parse_parameters(pair: Pair<Rule>) -> Vec<Parameter> {
             let mut ty = None;
             let mut name = String::new();
             let mut annotations = Vec::new();
+            let mut modifiers = Vec::new();
+            let mut ellipsis_annotations = Vec::new();
             for child in param.into_inner() {
                 match child.as_rule() {
-                    Rule::annotation => annotations.push(parse_annotation(child)),
+                    Rule::variable_modifiers => {
+                        for modifier in child.into_inner() {
+                            match modifier.as_rule() {
+                                Rule::annotation => annotations.push(parse_annotation(modifier)),
+                                Rule::parameter_modifier if modifier.as_str() == "final" => {
+                                    modifiers.push(Modifier::Final);
+                                }
+                                _ => {}
+                            }
+                        }
+                    }
+                    Rule::ellipsis_annotations => {
+                        ellipsis_annotations = child.into_inner().map(parse_annotation).collect();
+                    }
                     Rule::type_name => {
                         type_name = child.as_str().trim().to_owned();
                         ty = Some(parse_java_type(child));
@@ -1179,6 +1194,8 @@ fn parse_parameters(pair: Pair<Rule>) -> Vec<Parameter> {
                 ty: ty.expect("formal parameter has a type"),
                 annotations,
                 is_varargs,
+                modifiers,
+                ellipsis_annotations,
                 span: parameter_span,
             }
         })

@@ -189,6 +189,8 @@ pub struct Parameter {
     pub type_name: String,
     pub ty: JavaType,
     pub is_varargs: bool,
+    pub modifiers: Vec<Modifier>,
+    pub ellipsis_annotations: Vec<Annotation>,
     pub span: SourceSpan,
 }
 

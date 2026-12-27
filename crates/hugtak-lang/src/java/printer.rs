@@ -17,7 +17,7 @@ use super::{
     AnnotationArgument, AnnotationDeclaration, AnnotationMember, AnnotationValue, ClassDeclaration,
     ClassMember, CompilationUnit, ConstructorDeclaration, EnumConstant, EnumDeclaration,
     FieldDeclaration, ImportDeclaration, InstanceInitializerBlock, InterfaceDeclaration,
-    InterfaceMember, JavaType, MethodDeclaration, ModuleDeclaration, ModuleDirective,
+    InterfaceMember, JavaType, MethodDeclaration, Modifier, ModuleDeclaration, ModuleDirective,
     PackageDeclaration, Parameter, ReceiverParameter, RecordComponent, RecordDeclaration,
     SourceSpan, StaticInitializerBlock, TypeArgument, TypeDeclaration, TypeHeader, TypeParameter,
 };
@@ -360,11 +360,17 @@ impl JavaVisitor for Printer<'_> {
     fn visit_parameter(&mut self, node: &Parameter) -> ControlFlow<()> {
         self.open(
             &format!(
-                "Parameter {} type={}{}{}",
+                "Parameter {}{} type={}{}{}{}",
                 node.name,
+                if node.modifiers.contains(&Modifier::Final) {
+                    " final"
+                } else {
+                    ""
+                },
                 node.type_name,
                 if node.is_varargs { "..." } else { "" },
-                self.annotations(&node.annotations)
+                self.annotations(&node.annotations),
+                self.annotations(&node.ellipsis_annotations)
             ),
             Some(node.span),
         );

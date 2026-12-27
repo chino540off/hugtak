@@ -434,7 +434,8 @@ pub fn walk_receiver_parameter<V: JavaVisitor>(
 
 pub fn walk_parameter<V: JavaVisitor>(v: &mut V, n: &Parameter) -> ControlFlow<V::Break> {
     walk_annotations(v, &n.annotations)?;
-    v.visit_java_type(&n.ty)
+    v.visit_java_type(&n.ty)?;
+    walk_annotations(v, &n.ellipsis_annotations)
 }
 
 pub fn walk_type_header<V: JavaVisitor>(v: &mut V, n: &TypeHeader) -> ControlFlow<V::Break> {

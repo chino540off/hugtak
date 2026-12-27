@@ -82,6 +82,21 @@ fn visits_receiver_parameters() {
 }
 
 #[test]
+fn visits_varargs_ellipsis_annotations() {
+    let unit = parse("class Example { void method(String @Ellipsis ... values) {} }").unwrap();
+    let mut recorder = Recorder::default();
+    assert_eq!(
+        walk_compilation_unit(&mut recorder, &unit),
+        ControlFlow::Continue(())
+    );
+
+    assert!(recorder
+        .events
+        .iter()
+        .any(|event| event == "annotation:Ellipsis"));
+}
+
+#[test]
 fn visits_owned_children_in_source_order() {
     let unit = parse(
         r#"

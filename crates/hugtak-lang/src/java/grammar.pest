@@ -61,8 +61,11 @@ field_initializer = { (!("," | ";") ~ ANY)+ }
 formal_parameters = { "(" ~ (receiver_parameter ~ ("," ~ parameter_list)? | parameter_list)? ~ ")" }
 parameter_list = { (formal_parameter ~ ",")* ~ (varargs_parameter | formal_parameter) }
 receiver_parameter = { annotation* ~ type_name ~ (identifier ~ ".")? ~ "this" }
-formal_parameter = { annotation* ~ type_name ~ !"this" ~ identifier }
-varargs_parameter = { annotation* ~ type_name ~ "..." ~ !"this" ~ identifier }
+formal_parameter = { variable_modifiers ~ type_name ~ !"this" ~ identifier }
+varargs_parameter = { variable_modifiers ~ type_name ~ ellipsis_annotations ~ "..." ~ !"this" ~ identifier }
+variable_modifiers = { (annotation | parameter_modifier)* }
+parameter_modifier = { "final" }
+ellipsis_annotations = { annotation* }
 
 type_name = { annotation* ~ (primitive_type | qualified_name) ~ type_arguments? ~ array_suffix* }
 type_arguments = { "<" ~ type_argument ~ ("," ~ type_argument)* ~ ">" }
