@@ -941,12 +941,16 @@ fn parse_switch_label(pair: Pair<Rule>) -> SwitchLabel {
     let source_span = span(&pair);
     let is_default = pair.as_str().trim_start().starts_with("default");
     let is_rule = pair.as_str().contains("->");
-    let expression = pair
+    let expression_pair = pair
         .into_inner()
-        .find(|child| child.as_rule() == Rule::switch_label_text)
-        .map(|child| span(&child));
+        .find(|child| child.as_rule() == Rule::switch_label_text);
+    let expression = expression_pair.as_ref().map(span);
+    let expression_ast = expression_pair
+        .and_then(|child| child.into_inner().next())
+        .map(parse_expression_node);
     SwitchLabel {
         expression,
+        expression_ast,
         is_default,
         is_rule,
         span: source_span,
@@ -1896,13 +1900,18 @@ fn parse_expression_node(pair: Pair<Rule>) -> AnnotationExpression {
 
 fn parse_yield_statement(pair: Pair<Rule>) -> YieldStatement {
     let source_span = span(&pair);
-    let expression = pair
+    let expression_pair = pair
         .into_inner()
         .find(|child| child.as_rule() == Rule::assignment_expression)
-        .map(|child| span(&child))
         .expect("yield statement has an expression");
+    let expression = span(&expression_pair);
+    let expression_ast = expression_pair
+        .into_inner()
+        .next()
+        .map(parse_expression_node);
     YieldStatement {
         expression,
+        expression_ast,
         span: source_span,
     }
 }

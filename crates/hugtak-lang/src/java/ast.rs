@@ -177,6 +177,7 @@ pub struct SwitchCase {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SwitchLabel {
     pub expression: Option<SourceSpan>,
+    pub expression_ast: Option<AnnotationExpression>,
     pub is_default: bool,
     pub is_rule: bool,
     pub span: SourceSpan,
@@ -232,6 +233,7 @@ pub struct AssertStatement {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct YieldStatement {
     pub expression: SourceSpan,
+    pub expression_ast: Option<AnnotationExpression>,
     pub span: SourceSpan,
 }
 

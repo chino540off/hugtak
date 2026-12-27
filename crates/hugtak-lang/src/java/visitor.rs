@@ -693,7 +693,10 @@ pub fn walk_switch_case<V: JavaVisitor>(v: &mut V, n: &SwitchCase) -> ControlFlo
     ControlFlow::Continue(())
 }
 
-pub fn walk_switch_label<V: JavaVisitor>(_v: &mut V, _n: &SwitchLabel) -> ControlFlow<V::Break> {
+pub fn walk_switch_label<V: JavaVisitor>(v: &mut V, n: &SwitchLabel) -> ControlFlow<V::Break> {
+    if let Some(expression) = &n.expression_ast {
+        v.visit_annotation_expression(expression)?;
+    }
     ControlFlow::Continue(())
 }
 
@@ -961,9 +964,12 @@ pub fn walk_annotation_value<V: JavaVisitor>(
 }
 
 pub fn walk_yield_statement<V: JavaVisitor>(
-    _v: &mut V,
-    _n: &YieldStatement,
+    v: &mut V,
+    n: &YieldStatement,
 ) -> ControlFlow<V::Break> {
+    if let Some(expression) = &n.expression_ast {
+        v.visit_annotation_expression(expression)?;
+    }
     ControlFlow::Continue(())
 }
 
