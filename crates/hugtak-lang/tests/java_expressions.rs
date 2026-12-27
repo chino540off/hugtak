@@ -1,6 +1,10 @@
 #![cfg(feature = "java")]
 
-use hugtak_lang::java::{parse_expression, ExpressionKind};
+use std::ops::ControlFlow;
+
+use hugtak_lang::java::{
+    parse_expression, walk_expression, Expression, ExpressionKind, JavaVisitor,
+};
 
 #[test]
 fn parses_literal_expressions_with_source_spans() {
@@ -337,4 +341,50 @@ fn parses_prefix_and_postfix_increment_expressions() {
             "unexpected expression for {source:?}"
         );
     }
+}
+
+#[derive(Default)]
+struct ExpressionRecorder(Vec<&'static str>);
+
+impl JavaVisitor for ExpressionRecorder {
+    type Break = ();
+
+    fn visit_expression(&mut self, node: &Expression) -> ControlFlow<()> {
+        self.0.push(match &node.kind {
+            ExpressionKind::Literal(_) => "literal",
+            ExpressionKind::Name(_) => "name",
+            ExpressionKind::Parenthesized(_) => "parenthesized",
+            ExpressionKind::Unary { .. } => "unary",
+            ExpressionKind::Postfix { .. } => "postfix",
+            ExpressionKind::Binary { .. } => "binary",
+            ExpressionKind::Conditional { .. } => "conditional",
+            ExpressionKind::Assignment { .. } => "assignment",
+            ExpressionKind::Cast { .. } => "cast",
+            ExpressionKind::InstanceOf { .. } => "instanceof",
+            ExpressionKind::FieldAccess { .. } => "field",
+            ExpressionKind::ArrayAccess { .. } => "array-access",
+            ExpressionKind::MethodInvocation { .. } => "invocation",
+            ExpressionKind::ObjectCreation { .. } => "object-creation",
+            ExpressionKind::ArrayCreation { .. } => "array-creation",
+            ExpressionKind::ArrayInitializer { .. } => "array-initializer",
+            ExpressionKind::ConstructorInvocation { .. } => "constructor-invocation",
+            ExpressionKind::Lambda(_) => "lambda",
+            ExpressionKind::MethodReference { .. } => "method-reference",
+            ExpressionKind::Switch(_) => "switch",
+        });
+        walk_expression(self, node)
+    }
+}
+
+#[test]
+fn generic_expression_visitor_traverses_nested_expressions_once() {
+    let expression = parse_expression("a + b * c").unwrap();
+    let mut recorder = ExpressionRecorder::default();
+    let result = recorder.visit_expression(&expression);
+
+    assert_eq!(result, ControlFlow::Continue(()));
+    assert_eq!(
+        recorder.0,
+        ["binary", "name", "binary", "name", "name"]
+    );
 }
