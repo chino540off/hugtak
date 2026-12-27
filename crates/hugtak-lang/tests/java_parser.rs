@@ -412,6 +412,32 @@ fn preserves_parameter_modifiers_and_varargs_ellipsis_annotations() {
 }
 
 #[test]
+fn preserves_source_order_across_all_class_member_forms() {
+    let source =
+        "class Example { int field; static {} { } Example() {} void method() {} class Nested {} }";
+    let unit = parse(source).unwrap();
+    let TypeDeclaration::Class(class) = &unit.types[0] else {
+        panic!("expected class declaration");
+    };
+
+    assert_eq!(class.members.len(), 6);
+    assert!(matches!(&class.members[0], ClassMember::Field(field) if field.name == "field"));
+    assert!(matches!(
+        &class.members[1],
+        ClassMember::StaticInitializer(_)
+    ));
+    assert!(matches!(
+        &class.members[2],
+        ClassMember::InstanceInitializer(_)
+    ));
+    assert!(
+        matches!(&class.members[3], ClassMember::Constructor(constructor) if constructor.name == "Example")
+    );
+    assert!(matches!(&class.members[4], ClassMember::Method(method) if method.name == "method"));
+    assert!(matches!(&class.members[5], ClassMember::NestedType(_)));
+}
+
+#[test]
 fn defaults_to_java_25_without_preview_features() {
     let unit = parse("class Sample {}").unwrap();
 
