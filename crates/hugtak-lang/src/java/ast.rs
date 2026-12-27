@@ -135,6 +135,15 @@ pub enum Statement {
     LocalVariableDeclaration(LocalVariableDeclaration),
     Empty(EmptyStatement),
     Expression(ExpressionStatement),
+    If(IfStatement),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IfStatement {
+    pub condition: SourceSpan,
+    pub then_branch: Box<Statement>,
+    pub else_branch: Option<Box<Statement>>,
+    pub span: SourceSpan,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

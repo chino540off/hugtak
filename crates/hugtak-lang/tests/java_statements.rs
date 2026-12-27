@@ -222,3 +222,40 @@ fn structural_printer_distinguishes_expression_and_empty_statements() {
     assert!(output.contains("ExpressionStatement"));
     assert!(output.contains("EmptyStatement"));
 }
+
+#[test]
+fn parses_if_else_statements_and_nested_condition_delimiters() {
+    let source = "class Example { void run() { if (ready && check(1, (2 + 3))) call(); else { callAgain(); } } }";
+    let unit = parse(source).unwrap();
+    let hugtak_lang::java::TypeDeclaration::Class(class) = &unit.types[0] else {
+        panic!("expected class declaration");
+    };
+    let ClassMember::Method(method) = &class.members[0] else {
+        panic!("expected method declaration");
+    };
+    let hugtak_lang::java::Statement::If(statement) =
+        &method.body_ast.as_ref().unwrap().statements[0]
+    else {
+        panic!("expected if statement");
+    };
+
+    assert_eq!(
+        statement.condition.as_str(source).trim(),
+        "ready && check(1, (2 + 3))"
+    );
+    assert!(matches!(
+        statement.then_branch.as_ref(),
+        hugtak_lang::java::Statement::Expression(_)
+    ));
+    assert!(matches!(
+        statement.else_branch.as_deref(),
+        Some(hugtak_lang::java::Statement::Block(_))
+    ));
+}
+
+#[test]
+fn structural_printer_includes_if_else_nodes() {
+    let unit = parse("class Example { void run() { if (ready) call(); else callAgain(); } }").unwrap();
+    let output = print_java_ast(&unit, JavaAstPrinterOptions::default());
+    assert!(output.contains("IfStatement"));
+}

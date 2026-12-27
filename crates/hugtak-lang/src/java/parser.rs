@@ -775,32 +775,63 @@ fn parse_block(pair: Pair<Rule>) -> BlockStatement {
     let mut statements = Vec::new();
     for child in pair.into_inner() {
         match child.as_rule() {
-            Rule::block => statements.push(Statement::Block(parse_block(child))),
-            Rule::local_variable_declaration => {
-                statements.push(Statement::LocalVariableDeclaration(
-                    parse_local_variable_declaration(child),
-                ));
-            }
-            Rule::empty_statement => {
-                statements.push(Statement::Empty(EmptyStatement { span: span(&child) }));
-            }
-            Rule::expression_statement => {
-                let statement_span = span(&child);
-                let expression = child
-                    .into_inner()
-                    .find(|part| part.as_rule() == Rule::statement_expression)
-                    .map(|part| span(&part))
-                    .expect("expression statement has an expression");
-                statements.push(Statement::Expression(ExpressionStatement {
-                    expression,
-                    span: statement_span,
-                }));
-            }
+            Rule::block
+            | Rule::local_variable_declaration
+            | Rule::if_statement
+            | Rule::empty_statement
+            | Rule::expression_statement => statements.push(parse_statement(child)),
             _ => {}
         }
     }
     BlockStatement {
         statements,
+        span: source_span,
+    }
+}
+
+fn parse_statement(pair: Pair<Rule>) -> Statement {
+    match pair.as_rule() {
+        Rule::block => Statement::Block(parse_block(pair)),
+        Rule::local_variable_declaration => {
+            Statement::LocalVariableDeclaration(parse_local_variable_declaration(pair))
+        }
+        Rule::empty_statement => Statement::Empty(EmptyStatement { span: span(&pair) }),
+        Rule::expression_statement => {
+            let statement_span = span(&pair);
+            let expression = pair
+                .into_inner()
+                .find(|part| part.as_rule() == Rule::statement_expression)
+                .map(|part| span(&part))
+                .expect("expression statement has an expression");
+            Statement::Expression(ExpressionStatement {
+                expression,
+                span: statement_span,
+            })
+        }
+        Rule::if_statement => Statement::If(parse_if_statement(pair)),
+        _ => unreachable!("only supported statement rules are passed here"),
+    }
+}
+
+fn parse_if_statement(pair: Pair<Rule>) -> IfStatement {
+    let source_span = span(&pair);
+    let mut condition = None;
+    let mut branches = Vec::new();
+    for child in pair.into_inner() {
+        match child.as_rule() {
+            Rule::condition_text => condition = Some(span(&child)),
+            Rule::block
+            | Rule::if_statement
+            | Rule::empty_statement
+            | Rule::expression_statement => branches.push(Box::new(parse_statement(child))),
+            _ => {}
+        }
+    }
+    let mut branches = branches.into_iter();
+    IfStatement {
+        condition: condition.expect("if statement has a condition"),
+        then_branch: branches.next().expect("if statement has a then branch"),
+        else_branch: branches.next(),
         span: source_span,
     }
 }

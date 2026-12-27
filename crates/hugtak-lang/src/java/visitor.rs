@@ -9,7 +9,8 @@ use std::ops::ControlFlow;
 use super::{
     Annotation, AnnotationArgument, AnnotationDeclaration, AnnotationExpression, AnnotationMember,
     AnnotationValue, BlockStatement, ClassDeclaration, ClassMember, CompilationUnit,
-    EmptyStatement, ExpressionStatement, LocalVariableDeclaration, VariableDeclarator,
+    EmptyStatement, ExpressionStatement, IfStatement, LocalVariableDeclaration,
+    VariableDeclarator,
     ConstructorDeclaration, EnumConstant, EnumDeclaration, FieldDeclaration, ImportDeclaration,
     InstanceInitializerBlock, InterfaceDeclaration, InterfaceMember, JavaType, MethodDeclaration,
     ModuleDeclaration, ModuleDirective, PackageDeclaration, Parameter, ReceiverParameter,
@@ -145,6 +146,13 @@ pub trait JavaVisitor {
         Self: Sized,
     {
         walk_block_statement(self, node)
+    }
+
+    fn visit_if_statement(&mut self, node: &IfStatement) -> ControlFlow<Self::Break>
+    where
+        Self: Sized,
+    {
+        walk_if_statement(self, node)
     }
 
     fn visit_empty_statement(&mut self, node: &EmptyStatement) -> ControlFlow<Self::Break>
@@ -488,7 +496,19 @@ pub fn walk_statement<V: JavaVisitor>(v: &mut V, n: &Statement) -> ControlFlow<V
         }
         Statement::Empty(value) => v.visit_empty_statement(value),
         Statement::Expression(value) => v.visit_expression_statement(value),
+        Statement::If(value) => v.visit_if_statement(value),
     }
+}
+
+pub fn walk_if_statement<V: JavaVisitor>(
+    v: &mut V,
+    n: &IfStatement,
+) -> ControlFlow<V::Break> {
+    v.visit_statement(&n.then_branch)?;
+    if let Some(branch) = &n.else_branch {
+        v.visit_statement(branch)?;
+    }
+    ControlFlow::Continue(())
 }
 
 pub fn walk_empty_statement<V: JavaVisitor>(
