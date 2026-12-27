@@ -10,21 +10,23 @@ use super::visitor::JavaVisitor;
 use super::{
     walk_annotation, walk_annotation_argument, walk_annotation_expression, walk_annotation_member,
     walk_annotation_value, walk_block_statement, walk_empty_statement,
-    walk_expression_statement, walk_if_statement, walk_local_variable_declaration,
+    walk_expression_statement, walk_if_statement, walk_while_statement,
+    walk_do_while_statement, walk_local_variable_declaration,
     walk_statement, walk_variable_declarator, walk_class, walk_class_member, walk_constructor,
     walk_enum, walk_enum_constant, walk_field, walk_instance_initializer_block, walk_interface,
     walk_interface_member, walk_java_type, walk_method, walk_module, walk_package, walk_parameter,
-    walk_receiver_parameter, walk_record, walk_record_component, walk_statement,
+    walk_receiver_parameter, walk_record, walk_record_component,
     walk_static_initializer_block, walk_type_argument, walk_type_declaration, walk_type_header,
     walk_type_parameter, Annotation, AnnotationArgument, AnnotationDeclaration, AnnotationMember,
     AnnotationValue, BlockStatement, ClassDeclaration, ClassMember, CompilationUnit,
-    EmptyStatement, ExpressionStatement, IfStatement,
+    DoWhileStatement, EmptyStatement, ExpressionStatement, IfStatement,
     ConstructorDeclaration, EnumConstant, EnumDeclaration, FieldDeclaration, ImportDeclaration,
     InstanceInitializerBlock, InterfaceDeclaration, InterfaceMember, JavaType, LocalVariableDeclaration,
     MethodDeclaration,
     Modifier, ModuleDeclaration, ModuleDirective, PackageDeclaration, Parameter, ReceiverParameter,
     RecordComponent, RecordDeclaration, SourceSpan, Statement, StaticInitializerBlock,
     TypeArgument, TypeDeclaration, TypeHeader, TypeParameter, VariableDeclarator,
+    WhileStatement,
 };
 
 /// Options controlling optional details in structural AST output.
@@ -326,6 +328,26 @@ impl JavaVisitor for Printer<'_> {
     fn visit_block_statement(&mut self, node: &BlockStatement) -> ControlFlow<()> {
         self.open("BlockStatement", Some(node.span));
         let _ = walk_block_statement(self, node);
+        self.close();
+        ControlFlow::Continue(())
+    }
+
+    fn visit_while_statement(&mut self, node: &WhileStatement) -> ControlFlow<()> {
+        self.open(
+            &format!("WhileStatement{}", self.fragment(Some(node.condition))),
+            Some(node.span),
+        );
+        let _ = walk_while_statement(self, node);
+        self.close();
+        ControlFlow::Continue(())
+    }
+
+    fn visit_do_while_statement(&mut self, node: &DoWhileStatement) -> ControlFlow<()> {
+        self.open(
+            &format!("DoWhileStatement{}", self.fragment(Some(node.condition))),
+            Some(node.span),
+        );
+        let _ = walk_do_while_statement(self, node);
         self.close();
         ControlFlow::Continue(())
     }

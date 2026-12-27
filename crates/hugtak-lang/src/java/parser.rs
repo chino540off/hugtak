@@ -778,6 +778,8 @@ fn parse_block(pair: Pair<Rule>) -> BlockStatement {
             Rule::block
             | Rule::local_variable_declaration
             | Rule::if_statement
+            | Rule::while_statement
+            | Rule::do_while_statement
             | Rule::empty_statement
             | Rule::expression_statement => statements.push(parse_statement(child)),
             _ => {}
@@ -809,7 +811,55 @@ fn parse_statement(pair: Pair<Rule>) -> Statement {
             })
         }
         Rule::if_statement => Statement::If(parse_if_statement(pair)),
+        Rule::while_statement => Statement::While(parse_while_statement(pair)),
+        Rule::do_while_statement => Statement::DoWhile(parse_do_while_statement(pair)),
         _ => unreachable!("only supported statement rules are passed here"),
+    }
+}
+
+fn parse_while_statement(pair: Pair<Rule>) -> WhileStatement {
+    let source_span = span(&pair);
+    let mut condition = None;
+    let mut body = None;
+    for child in pair.into_inner() {
+        match child.as_rule() {
+            Rule::condition_text => condition = Some(span(&child)),
+            Rule::block
+            | Rule::if_statement
+            | Rule::while_statement
+            | Rule::do_while_statement
+            | Rule::empty_statement
+            | Rule::expression_statement => body = Some(Box::new(parse_statement(child))),
+            _ => {}
+        }
+    }
+    WhileStatement {
+        condition: condition.expect("while statement has a condition"),
+        body: body.expect("while statement has a body"),
+        span: source_span,
+    }
+}
+
+fn parse_do_while_statement(pair: Pair<Rule>) -> DoWhileStatement {
+    let source_span = span(&pair);
+    let mut condition = None;
+    let mut body = None;
+    for child in pair.into_inner() {
+        match child.as_rule() {
+            Rule::condition_text => condition = Some(span(&child)),
+            Rule::block
+            | Rule::if_statement
+            | Rule::while_statement
+            | Rule::do_while_statement
+            | Rule::empty_statement
+            | Rule::expression_statement => body = Some(Box::new(parse_statement(child))),
+            _ => {}
+        }
+    }
+    DoWhileStatement {
+        body: body.expect("do-while statement has a body"),
+        condition: condition.expect("do-while statement has a condition"),
+        span: source_span,
     }
 }
 
@@ -822,6 +872,8 @@ fn parse_if_statement(pair: Pair<Rule>) -> IfStatement {
             Rule::condition_text => condition = Some(span(&child)),
             Rule::block
             | Rule::if_statement
+            | Rule::while_statement
+            | Rule::do_while_statement
             | Rule::empty_statement
             | Rule::expression_statement => branches.push(Box::new(parse_statement(child))),
             _ => {}

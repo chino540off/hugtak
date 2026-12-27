@@ -119,7 +119,9 @@ conditional_question = { "?" }
 conditional_colon = { ":" }
 
 block = { "{" ~ block_item* ~ "}" }
-block_item = _{ block | local_variable_declaration | if_statement | empty_statement | expression_statement | string_literal | char_literal | line_comment | block_comment | (!("{" | "}") ~ ANY) }
+block_item = _{ block | local_variable_declaration | if_statement | while_statement | do_while_statement | empty_statement | expression_statement | string_literal | char_literal | line_comment | block_comment | (!("{" | "}") ~ ANY) }
+while_statement = { "while" ~ "(" ~ condition_text ~ ")" ~ statement }
+do_while_statement = { "do" ~ statement ~ "while" ~ "(" ~ condition_text ~ ")" ~ ";" }
 if_statement = { "if" ~ "(" ~ condition_text ~ ")" ~ statement ~ ("else" ~ statement)? }
 statement = _{ block | if_statement | empty_statement | expression_statement }
 condition_text = { condition_item* }

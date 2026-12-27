@@ -9,7 +9,8 @@ use std::ops::ControlFlow;
 use super::{
     Annotation, AnnotationArgument, AnnotationDeclaration, AnnotationExpression, AnnotationMember,
     AnnotationValue, BlockStatement, ClassDeclaration, ClassMember, CompilationUnit,
-    EmptyStatement, ExpressionStatement, IfStatement, LocalVariableDeclaration,
+    DoWhileStatement, EmptyStatement, ExpressionStatement, IfStatement, LocalVariableDeclaration,
+    WhileStatement,
     VariableDeclarator,
     ConstructorDeclaration, EnumConstant, EnumDeclaration, FieldDeclaration, ImportDeclaration,
     InstanceInitializerBlock, InterfaceDeclaration, InterfaceMember, JavaType, MethodDeclaration,
@@ -146,6 +147,23 @@ pub trait JavaVisitor {
         Self: Sized,
     {
         walk_block_statement(self, node)
+    }
+
+    fn visit_while_statement(&mut self, node: &WhileStatement) -> ControlFlow<Self::Break>
+    where
+        Self: Sized,
+    {
+        walk_while_statement(self, node)
+    }
+
+    fn visit_do_while_statement(
+        &mut self,
+        node: &DoWhileStatement,
+    ) -> ControlFlow<Self::Break>
+    where
+        Self: Sized,
+    {
+        walk_do_while_statement(self, node)
     }
 
     fn visit_if_statement(&mut self, node: &IfStatement) -> ControlFlow<Self::Break>
@@ -497,7 +515,23 @@ pub fn walk_statement<V: JavaVisitor>(v: &mut V, n: &Statement) -> ControlFlow<V
         Statement::Empty(value) => v.visit_empty_statement(value),
         Statement::Expression(value) => v.visit_expression_statement(value),
         Statement::If(value) => v.visit_if_statement(value),
+        Statement::While(value) => v.visit_while_statement(value),
+        Statement::DoWhile(value) => v.visit_do_while_statement(value),
     }
+}
+
+pub fn walk_while_statement<V: JavaVisitor>(
+    v: &mut V,
+    n: &WhileStatement,
+) -> ControlFlow<V::Break> {
+    v.visit_statement(&n.body)
+}
+
+pub fn walk_do_while_statement<V: JavaVisitor>(
+    v: &mut V,
+    n: &DoWhileStatement,
+) -> ControlFlow<V::Break> {
+    v.visit_statement(&n.body)
 }
 
 pub fn walk_if_statement<V: JavaVisitor>(

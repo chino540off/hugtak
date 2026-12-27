@@ -259,3 +259,38 @@ fn structural_printer_includes_if_else_nodes() {
     let output = print_java_ast(&unit, JavaAstPrinterOptions::default());
     assert!(output.contains("IfStatement"));
 }
+
+#[test]
+fn parses_while_and_do_while_loops() {
+    let source = "class Example { void run() { while (ready && check()) tick(); do { tickAgain(); } while (again); } }";
+    let unit = parse(source).unwrap();
+    let hugtak_lang::java::TypeDeclaration::Class(class) = &unit.types[0] else {
+        panic!("expected class declaration");
+    };
+    let ClassMember::Method(method) = &class.members[0] else {
+        panic!("expected method declaration");
+    };
+    let statements = &method.body_ast.as_ref().unwrap().statements;
+
+    assert_eq!(statements.len(), 2);
+    let hugtak_lang::java::Statement::While(while_loop) = &statements[0] else {
+        panic!("expected while statement");
+    };
+    assert_eq!(while_loop.condition.as_str(source).trim(), "ready && check()");
+    let hugtak_lang::java::Statement::DoWhile(do_loop) = &statements[1] else {
+        panic!("expected do-while statement");
+    };
+    assert_eq!(do_loop.condition.as_str(source).trim(), "again");
+    assert!(matches!(
+        do_loop.body.as_ref(),
+        hugtak_lang::java::Statement::Block(_)
+    ));
+}
+
+#[test]
+fn structural_printer_distinguishes_while_loop_forms() {
+    let unit = parse("class Example { void run() { while (ready) tick(); do tick(); while (again); } }").unwrap();
+    let output = print_java_ast(&unit, JavaAstPrinterOptions::default());
+    assert!(output.contains("WhileStatement"));
+    assert!(output.contains("DoWhileStatement"));
+}

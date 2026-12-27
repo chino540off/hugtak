@@ -136,6 +136,22 @@ pub enum Statement {
     Empty(EmptyStatement),
     Expression(ExpressionStatement),
     If(IfStatement),
+    While(WhileStatement),
+    DoWhile(DoWhileStatement),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WhileStatement {
+    pub condition: SourceSpan,
+    pub body: Box<Statement>,
+    pub span: SourceSpan,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DoWhileStatement {
+    pub body: Box<Statement>,
+    pub condition: SourceSpan,
+    pub span: SourceSpan,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
