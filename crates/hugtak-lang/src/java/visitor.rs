@@ -674,6 +674,9 @@ pub fn walk_switch_statement<V: JavaVisitor>(
     v: &mut V,
     n: &SwitchStatement,
 ) -> ControlFlow<V::Break> {
+    if let Some(selector) = &n.selector_ast {
+        v.visit_annotation_expression(selector)?;
+    }
     for case in &n.cases {
         v.visit_switch_case(case)?;
     }
@@ -698,6 +701,9 @@ pub fn walk_synchronized_statement<V: JavaVisitor>(
     v: &mut V,
     n: &SynchronizedStatement,
 ) -> ControlFlow<V::Break> {
+    if let Some(expression) = &n.expression_ast {
+        v.visit_annotation_expression(expression)?;
+    }
     v.visit_block_statement(&n.body)
 }
 
@@ -717,23 +723,33 @@ pub fn walk_catch_clause<V: JavaVisitor>(v: &mut V, n: &CatchClause) -> ControlF
 }
 
 pub fn walk_return_statement<V: JavaVisitor>(
-    _v: &mut V,
-    _n: &ReturnStatement,
+    v: &mut V,
+    n: &ReturnStatement,
 ) -> ControlFlow<V::Break> {
+    if let Some(expression) = &n.expression_ast {
+        v.visit_annotation_expression(expression)?;
+    }
     ControlFlow::Continue(())
 }
 
 pub fn walk_throw_statement<V: JavaVisitor>(
-    _v: &mut V,
-    _n: &ThrowStatement,
+    v: &mut V,
+    n: &ThrowStatement,
 ) -> ControlFlow<V::Break> {
+    v.visit_annotation_expression(&n.expression_ast.as_ref().expect("parsed throw expression"))?;
     ControlFlow::Continue(())
 }
 
 pub fn walk_assert_statement<V: JavaVisitor>(
-    _v: &mut V,
-    _n: &AssertStatement,
+    v: &mut V,
+    n: &AssertStatement,
 ) -> ControlFlow<V::Break> {
+    if let Some(expression) = &n.expression_ast {
+        v.visit_annotation_expression(expression)?;
+    }
+    if let Some(detail) = &n.detail_ast {
+        v.visit_annotation_expression(detail)?;
+    }
     ControlFlow::Continue(())
 }
 
@@ -752,6 +768,12 @@ pub fn walk_labeled_statement<V: JavaVisitor>(
 }
 
 pub fn walk_for_statement<V: JavaVisitor>(v: &mut V, n: &ForStatement) -> ControlFlow<V::Break> {
+    for expression in &n.update_asts {
+        v.visit_annotation_expression(expression)?;
+    }
+    if let Some(condition) = &n.condition_ast {
+        v.visit_annotation_expression(condition)?;
+    }
     v.visit_statement(&n.body)
 }
 
@@ -759,6 +781,9 @@ pub fn walk_enhanced_for_statement<V: JavaVisitor>(
     v: &mut V,
     n: &EnhancedForStatement,
 ) -> ControlFlow<V::Break> {
+    if let Some(iterable) = &n.iterable_ast {
+        v.visit_annotation_expression(iterable)?;
+    }
     v.visit_statement(&n.body)
 }
 
@@ -766,6 +791,9 @@ pub fn walk_while_statement<V: JavaVisitor>(
     v: &mut V,
     n: &WhileStatement,
 ) -> ControlFlow<V::Break> {
+    if let Some(condition) = &n.condition_ast {
+        v.visit_annotation_expression(condition)?;
+    }
     v.visit_statement(&n.body)
 }
 
@@ -773,10 +801,16 @@ pub fn walk_do_while_statement<V: JavaVisitor>(
     v: &mut V,
     n: &DoWhileStatement,
 ) -> ControlFlow<V::Break> {
+    if let Some(condition) = &n.condition_ast {
+        v.visit_annotation_expression(condition)?;
+    }
     v.visit_statement(&n.body)
 }
 
 pub fn walk_if_statement<V: JavaVisitor>(v: &mut V, n: &IfStatement) -> ControlFlow<V::Break> {
+    if let Some(condition) = &n.condition_ast {
+        v.visit_annotation_expression(condition)?;
+    }
     v.visit_statement(&n.then_branch)?;
     if let Some(branch) = &n.else_branch {
         v.visit_statement(branch)?;
@@ -792,9 +826,12 @@ pub fn walk_empty_statement<V: JavaVisitor>(
 }
 
 pub fn walk_expression_statement<V: JavaVisitor>(
-    _v: &mut V,
-    _n: &ExpressionStatement,
+    v: &mut V,
+    n: &ExpressionStatement,
 ) -> ControlFlow<V::Break> {
+    if let Some(expression) = &n.expression_ast {
+        v.visit_annotation_expression(expression)?;
+    }
     ControlFlow::Continue(())
 }
 
@@ -811,9 +848,12 @@ pub fn walk_local_variable_declaration<V: JavaVisitor>(
 }
 
 pub fn walk_variable_declarator<V: JavaVisitor>(
-    _v: &mut V,
-    _n: &VariableDeclarator,
+    v: &mut V,
+    n: &VariableDeclarator,
 ) -> ControlFlow<V::Break> {
+    if let Some(initializer) = &n.initializer_ast {
+        v.visit_annotation_expression(initializer)?;
+    }
     ControlFlow::Continue(())
 }
 
