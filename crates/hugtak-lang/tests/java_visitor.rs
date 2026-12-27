@@ -116,8 +116,14 @@ fn visits_owned_children_in_source_order() {
         walk_compilation_unit(&mut visitor, &unit),
         ControlFlow::Continue(())
     );
+    let structural_events = visitor
+        .events
+        .iter()
+        .filter(|event| !event.starts_with("expression:"))
+        .map(String::as_str)
+        .collect::<Vec<_>>();
     assert_eq!(
-        visitor.events,
+        structural_events,
         [
             "class:Example",
             "annotation:UnitTag",
