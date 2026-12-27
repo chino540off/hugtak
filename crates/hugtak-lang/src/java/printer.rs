@@ -17,7 +17,9 @@ use super::{
     walk_labeled_statement, walk_lambda_parameter, walk_local_variable_declaration, walk_method,
     walk_module, walk_package, walk_parameter, walk_receiver_parameter, walk_record,
     walk_record_component, walk_return_statement, walk_statement, walk_static_initializer_block,
-    walk_switch_case, walk_switch_label, walk_switch_statement, walk_synchronized_statement,
+    walk_switch_case, walk_switch_expression, walk_switch_expression_case,
+    walk_switch_expression_label, walk_switch_label, walk_switch_pattern, walk_switch_statement,
+    walk_synchronized_statement, walk_yield_statement,
     walk_throw_statement, walk_try_statement, walk_type_argument, walk_type_declaration,
     walk_type_header, walk_type_parameter, walk_variable_declarator, walk_while_statement,
     Annotation, AnnotationArgument, AnnotationDeclaration, AnnotationMember, AnnotationValue,
@@ -741,6 +743,50 @@ impl JavaVisitor for Printer<'_> {
         ControlFlow::Continue(())
     }
 
+    fn visit_yield_statement(&mut self, node: &super::YieldStatement) -> ControlFlow<()> {
+        self.line(
+            &format!("YieldStatement{}", self.fragment(Some(node.expression))),
+            Some(node.span),
+        );
+        walk_yield_statement(self, node)
+    }
+
+    fn visit_switch_expression(&mut self, node: &super::SwitchExpression) -> ControlFlow<()> {
+        self.open("SwitchExpression", Some(node.span));
+        let _ = walk_switch_expression(self, node);
+        self.close();
+        ControlFlow::Continue(())
+    }
+
+    fn visit_switch_expression_case(
+        &mut self,
+        node: &super::SwitchExpressionCase,
+    ) -> ControlFlow<()> {
+        self.open("SwitchExpressionCase", Some(node.span));
+        let _ = walk_switch_expression_case(self, node);
+        self.close();
+        ControlFlow::Continue(())
+    }
+
+    fn visit_switch_expression_label(
+        &mut self,
+        node: &super::SwitchExpressionLabel,
+    ) -> ControlFlow<()> {
+        self.line(
+            &format!("SwitchExpressionLabel default={}", node.is_default),
+            Some(node.span),
+        );
+        walk_switch_expression_label(self, node)
+    }
+
+    fn visit_switch_pattern(&mut self, node: &super::SwitchPattern) -> ControlFlow<()> {
+        self.line(
+            &format!("SwitchPattern {} {}", node.type_name, node.name),
+            Some(node.span),
+        );
+        walk_switch_pattern(self, node)
+    }
+
     fn visit_lambda_parameter(&mut self, node: &super::LambdaParameter) -> ControlFlow<()> {
         self.line(
             &format!("LambdaParameter {} type={:?}", node.name, node.type_name),
@@ -799,6 +845,7 @@ impl JavaVisitor for Printer<'_> {
             AnnotationExpressionKind::MethodReference { member, .. } => {
                 format!("MethodReference {member}")
             }
+            AnnotationExpressionKind::Switch(_) => "SwitchExpression".to_owned(),
         };
         self.open(&label, Some(node.span));
         let _ = walk_annotation_expression(self, node);

@@ -95,6 +95,48 @@ pub struct LambdaExpression {
     pub span: SourceSpan,
 }
 
+/// A type pattern used in a switch expression label.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SwitchPattern {
+    pub type_name: String,
+    pub name: String,
+    pub span: SourceSpan,
+}
+
+/// One label in a switch expression case.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SwitchExpressionLabel {
+    pub expression: Option<Box<AnnotationExpression>>,
+    pub pattern: Option<SwitchPattern>,
+    pub is_default: bool,
+    pub span: SourceSpan,
+}
+
+/// The body of a switch expression case.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SwitchExpressionBody {
+    Expression(Box<AnnotationExpression>),
+    Block(Box<BlockStatement>),
+    Throw(Box<AnnotationExpression>),
+    Yield(Box<AnnotationExpression>),
+}
+
+/// A case arm in a switch expression.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SwitchExpressionCase {
+    pub labels: Vec<SwitchExpressionLabel>,
+    pub body: SwitchExpressionBody,
+    pub span: SourceSpan,
+}
+
+/// A Java switch expression.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SwitchExpression {
+    pub selector: Box<AnnotationExpression>,
+    pub cases: Vec<SwitchExpressionCase>,
+    pub span: SourceSpan,
+}
+
 /// Expression forms accepted in Java annotation element values and general expressions.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AnnotationExpressionKind {
@@ -162,6 +204,7 @@ pub enum AnnotationExpressionKind {
         qualifier: Box<AnnotationExpression>,
         member: String,
     },
+    Switch(Box<SwitchExpression>),
 }
 
 /// Common header information shared by Java type declarations.

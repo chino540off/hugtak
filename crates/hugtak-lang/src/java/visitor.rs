@@ -18,7 +18,8 @@ use super::{
     ReceiverParameter, RecordComponent, RecordDeclaration, ReturnStatement, Statement,
     StaticInitializerBlock, SwitchCase, SwitchLabel, SwitchStatement, SynchronizedStatement,
     ThrowStatement, TryStatement, TypeArgument, TypeDeclaration, TypeHeader, TypeParameter,
-    VariableDeclarator, WhileStatement,
+    VariableDeclarator, WhileStatement, YieldStatement, SwitchExpression, SwitchExpressionBody,
+    SwitchExpressionCase, SwitchExpressionLabel, SwitchPattern,
 };
 
 /// Visits nodes in a Java AST.
@@ -404,6 +405,41 @@ pub trait JavaVisitor {
         ControlFlow::Continue(())
     }
 
+    fn visit_yield_statement(&mut self, _node: &YieldStatement) -> ControlFlow<Self::Break>
+    where
+        Self: Sized,
+    {
+        ControlFlow::Continue(())
+    }
+
+    fn visit_switch_expression(&mut self, node: &SwitchExpression) -> ControlFlow<Self::Break>
+    where
+        Self: Sized,
+    {
+        walk_switch_expression(self, node)
+    }
+
+    fn visit_switch_expression_case(&mut self, node: &SwitchExpressionCase) -> ControlFlow<Self::Break>
+    where
+        Self: Sized,
+    {
+        walk_switch_expression_case(self, node)
+    }
+
+    fn visit_switch_expression_label(&mut self, node: &SwitchExpressionLabel) -> ControlFlow<Self::Break>
+    where
+        Self: Sized,
+    {
+        walk_switch_expression_label(self, node)
+    }
+
+    fn visit_switch_pattern(&mut self, _node: &SwitchPattern) -> ControlFlow<Self::Break>
+    where
+        Self: Sized,
+    {
+        ControlFlow::Continue(())
+    }
+
     fn visit_annotation_expression(
         &mut self,
         node: &AnnotationExpression,
@@ -630,6 +666,7 @@ pub fn walk_statement<V: JavaVisitor>(v: &mut V, n: &Statement) -> ControlFlow<V
         Statement::Try(value) => v.visit_try_statement(value),
         Statement::Synchronized(value) => v.visit_synchronized_statement(value),
         Statement::Switch(value) => v.visit_switch_statement(value),
+        Statement::Yield(value) => v.visit_yield_statement(value),
     }
 }
 
@@ -883,6 +920,59 @@ pub fn walk_annotation_value<V: JavaVisitor>(
     }
 }
 
+pub fn walk_yield_statement<V: JavaVisitor>(
+    _v: &mut V,
+    _n: &YieldStatement,
+) -> ControlFlow<V::Break> {
+    ControlFlow::Continue(())
+}
+
+pub fn walk_switch_expression<V: JavaVisitor>(
+    v: &mut V,
+    n: &SwitchExpression,
+) -> ControlFlow<V::Break> {
+    v.visit_annotation_expression(&n.selector)?;
+    for case in &n.cases {
+        v.visit_switch_expression_case(case)?;
+    }
+    ControlFlow::Continue(())
+}
+
+pub fn walk_switch_expression_case<V: JavaVisitor>(
+    v: &mut V,
+    n: &SwitchExpressionCase,
+) -> ControlFlow<V::Break> {
+    for label in &n.labels {
+        v.visit_switch_expression_label(label)?;
+    }
+    match &n.body {
+        SwitchExpressionBody::Expression(value)
+        | SwitchExpressionBody::Throw(value)
+        | SwitchExpressionBody::Yield(value) => v.visit_annotation_expression(value),
+        SwitchExpressionBody::Block(block) => v.visit_block_statement(block),
+    }
+}
+
+pub fn walk_switch_expression_label<V: JavaVisitor>(
+    v: &mut V,
+    n: &SwitchExpressionLabel,
+) -> ControlFlow<V::Break> {
+    if let Some(expression) = &n.expression {
+        v.visit_annotation_expression(expression)?;
+    }
+    if let Some(pattern) = &n.pattern {
+        v.visit_switch_pattern(pattern)?;
+    }
+    ControlFlow::Continue(())
+}
+
+pub fn walk_switch_pattern<V: JavaVisitor>(
+    _v: &mut V,
+    _n: &SwitchPattern,
+) -> ControlFlow<V::Break> {
+    ControlFlow::Continue(())
+}
+
 pub fn walk_lambda_parameter<V: JavaVisitor>(
     _v: &mut V,
     _n: &LambdaParameter,
@@ -975,6 +1065,7 @@ pub fn walk_annotation_expression<V: JavaVisitor>(
         AnnotationExpressionKind::MethodReference { qualifier, .. } => {
             v.visit_annotation_expression(qualifier)
         }
+        AnnotationExpressionKind::Switch(value) => v.visit_switch_expression(value),
         AnnotationExpressionKind::Literal(_) | AnnotationExpressionKind::Name(_) => {
             ControlFlow::Continue(())
         }

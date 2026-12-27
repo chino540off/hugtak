@@ -808,6 +808,7 @@ fn parse_block(pair: Pair<Rule>) -> BlockStatement {
             | Rule::continue_statement
             | Rule::return_statement
             | Rule::throw_statement
+            | Rule::yield_statement
             | Rule::assert_statement
             | Rule::try_with_resources_statement
             | Rule::try_statement
@@ -853,6 +854,7 @@ fn parse_statement(pair: Pair<Rule>) -> Statement {
         Rule::labeled_statement => Statement::Labeled(parse_labeled_statement(pair)),
         Rule::return_statement => Statement::Return(parse_return_statement(pair)),
         Rule::throw_statement => Statement::Throw(parse_throw_statement(pair)),
+        Rule::yield_statement => Statement::Yield(parse_yield_statement(pair)),
         Rule::assert_statement => Statement::Assert(parse_assert_statement(pair)),
         Rule::try_statement | Rule::try_with_resources_statement => {
             Statement::Try(parse_try_statement(pair))
@@ -1756,6 +1758,7 @@ fn parse_expression_node(pair: Pair<Rule>) -> AnnotationExpression {
                 },
                 Rule::object_creation_expression => parse_object_creation(child),
                 Rule::array_creation_expression => parse_array_creation(child),
+                Rule::switch_expression => parse_switch_expression(child),
                 Rule::identifier => AnnotationExpression {
                     kind: AnnotationExpressionKind::Name(child.as_str().to_owned()),
                     span: expression_span(&child),
@@ -1807,6 +1810,123 @@ fn parse_expression_node(pair: Pair<Rule>) -> AnnotationExpression {
             }
         }
         _ => unreachable!("unsupported annotation expression grammar rule"),
+    }
+}
+
+fn parse_yield_statement(pair: Pair<Rule>) -> YieldStatement {
+    let source_span = span(&pair);
+    let expression = pair
+        .into_inner()
+        .find(|child| child.as_rule() == Rule::assignment_expression)
+        .map(|child| span(&child))
+        .expect("yield statement has an expression");
+    YieldStatement {
+        expression,
+        span: source_span,
+    }
+}
+
+fn parse_switch_expression(pair: Pair<Rule>) -> AnnotationExpression {
+    let source_span = expression_span(&pair);
+    let mut selector = None;
+    let mut cases = Vec::new();
+    for child in pair.into_inner() {
+        match child.as_rule() {
+            Rule::assignment_expression if selector.is_none() => {
+                selector = Some(parse_expression_node(child));
+            }
+            Rule::switch_expression_case => cases.push(parse_switch_expression_case(child)),
+            _ => {}
+        }
+    }
+    AnnotationExpression {
+        kind: AnnotationExpressionKind::Switch(Box::new(SwitchExpression {
+            selector: Box::new(selector.expect("switch expression has a selector")),
+            cases,
+            span: source_span,
+        })),
+        span: source_span,
+    }
+}
+
+fn parse_switch_expression_case(pair: Pair<Rule>) -> SwitchExpressionCase {
+    let source_span = expression_span(&pair);
+    let mut labels = Vec::new();
+    let mut body = None;
+    for child in pair.into_inner() {
+        match child.as_rule() {
+            Rule::switch_expression_label => {
+                let label_span = expression_span(&child);
+                let is_default = child.as_str().trim_start().starts_with("default");
+                if is_default {
+                    labels.push(SwitchExpressionLabel {
+                        expression: None,
+                        pattern: None,
+                        is_default: true,
+                        span: label_span,
+                    });
+                } else {
+                    for item in child.into_inner() {
+                        match item.as_rule() {
+                            Rule::assignment_expression => {
+                                let item_span = expression_span(&item);
+                                labels.push(SwitchExpressionLabel {
+                                    expression: Some(Box::new(parse_expression_node(item))),
+                                    pattern: None,
+                                    is_default: false,
+                                    span: item_span,
+                                });
+                            }
+                            Rule::switch_pattern => {
+                                let pattern_span = expression_span(&item);
+                                let mut type_name = String::new();
+                                let mut name = String::new();
+                                for part in item.into_inner() {
+                                    match part.as_rule() {
+                                        Rule::type_name => type_name = part.as_str().trim().to_owned(),
+                                        Rule::identifier => name = part.as_str().to_owned(),
+                                        _ => {}
+                                    }
+                                }
+                                labels.push(SwitchExpressionLabel {
+                                    expression: None,
+                                    pattern: Some(SwitchPattern {
+                                        type_name,
+                                        name,
+                                        span: pattern_span,
+                                    }),
+                                    is_default: false,
+                                    span: pattern_span,
+                                });
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+            }
+            Rule::switch_expression_body => {
+                let item = child.into_inner().next().expect("switch arm has a body");
+                body = Some(match item.as_rule() {
+                    Rule::block => SwitchExpressionBody::Block(Box::new(parse_block(item))),
+                    Rule::switch_throw_expression => {
+                        let value = item.into_inner().next().expect("throw arm has a value");
+                        SwitchExpressionBody::Throw(Box::new(parse_expression_node(value)))
+                    }
+                    _ => SwitchExpressionBody::Expression(Box::new(parse_expression_node(item))),
+                });
+            }
+            Rule::switch_expression_colon_body => {
+                let item = child.into_inner().next().expect("colon arm yields a value");
+                let value = item.into_inner().next().expect("yield has a value");
+                body = Some(SwitchExpressionBody::Yield(Box::new(parse_expression_node(value))));
+            }
+            _ => {}
+        }
+    }
+    SwitchExpressionCase {
+        labels,
+        body: body.expect("switch expression case has a body"),
+        span: source_span,
     }
 }
 

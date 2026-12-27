@@ -292,3 +292,35 @@ fn parses_method_references() {
         assert!(member == "valueOf" || member == "load" || member == "new");
     }
 }
+
+#[test]
+fn parses_switch_expressions_with_expression_and_throw_arms() {
+    let source = r#"switch (value) { case 1 -> "one"; default -> throw error; }"#;
+    let expression = parse_expression(source).unwrap();
+    let ExpressionKind::Switch(switch) = expression.kind else {
+        panic!("expected switch expression");
+    };
+    assert_eq!(switch.cases.len(), 2);
+    assert!(matches!(
+        switch.cases[0].body,
+        hugtak_lang::java::SwitchExpressionBody::Expression(_)
+    ));
+    assert!(matches!(
+        switch.cases[1].body,
+        hugtak_lang::java::SwitchExpressionBody::Throw(_)
+    ));
+}
+
+#[test]
+fn parses_switch_expression_type_patterns_and_yield_blocks() {
+    let source = r#"switch (value) { case String text -> { yield text; } default -> { yield "other"; } }"#;
+    let expression = parse_expression(source).unwrap();
+    let ExpressionKind::Switch(switch) = expression.kind else {
+        panic!("expected switch expression");
+    };
+    assert!(switch.cases[0].labels[0].pattern.is_some());
+    assert!(matches!(
+        switch.cases[0].body,
+        hugtak_lang::java::SwitchExpressionBody::Block(_)
+    ));
+}

@@ -5,8 +5,9 @@ pub use super::type_ast::{
     Annotation, AnnotationArgument, AnnotationDeclaration, AnnotationExpression,
     AnnotationExpressionKind, AnnotationMember, AnnotationValue, EnumConstant, EnumDeclaration,
     InterfaceDeclaration, InterfaceMember, JavaType, LambdaBody, LambdaExpression, LambdaParameter,
-    RecordComponent, RecordDeclaration, TypeArgument, TypeDeclaration, TypeHeader, TypeKind,
-    TypeParameter,
+    RecordComponent, RecordDeclaration, SwitchExpression, SwitchExpressionBody,
+    SwitchExpressionCase, SwitchExpressionLabel, SwitchPattern, TypeArgument, TypeDeclaration,
+    TypeHeader, TypeKind, TypeParameter,
 };
 
 /// General Java expression node (initially supporting literals and names).
@@ -155,6 +156,7 @@ pub enum Statement {
     Try(TryStatement),
     Synchronized(SynchronizedStatement),
     Switch(SwitchStatement),
+    Yield(YieldStatement),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -217,6 +219,12 @@ pub struct ThrowStatement {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AssertStatement {
     /// The condition and optional detail expression remain source-backed.
+    pub expression: SourceSpan,
+    pub span: SourceSpan,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct YieldStatement {
     pub expression: SourceSpan,
     pub span: SourceSpan,
 }
