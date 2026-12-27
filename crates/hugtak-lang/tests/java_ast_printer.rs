@@ -1,0 +1,88 @@
+#![cfg(feature = "java")]
+
+use hugtak_lang::java::{parse, print_java_ast, JavaAstPrinterOptions};
+
+#[test]
+fn prints_a_stable_golden_tree_for_a_generic_class() {
+    let source = "class Box<T> { T value; }";
+    let unit = parse(source).unwrap();
+
+    let expected = format!(
+        "CompilationUnit\n  SourceFile bytes={}\n  Class Box visibility=PackagePrivate modifiers=[]\n    TypeParameter T\n    Field value type=T visibility=PackagePrivate modifiers=[]\n      JavaType T arrays=0\n",
+        source.len()
+    );
+    assert_eq!(
+        print_java_ast(&unit, JavaAstPrinterOptions::default()),
+        expected
+    );
+    assert_eq!(
+        print_java_ast(&unit, JavaAstPrinterOptions::default()),
+        print_java_ast(&unit, JavaAstPrinterOptions::default())
+    );
+}
+
+#[test]
+fn prints_modules_annotations_records_enums_and_nested_types() {
+    let source = r#"
+        @Info("api")
+        open module example.app {
+            requires transitive java.sql;
+        }
+    "#;
+    let module = parse(source).unwrap();
+    let module_tree = print_java_ast(&module, JavaAstPrinterOptions::default());
+    assert!(module_tree.contains("Module example.app open=true"));
+    assert!(module_tree.contains("Requires java.sql static=false transitive=true"));
+    assert!(module_tree.contains("Annotation @Info"));
+
+    let source = r#"
+        @Entity
+        record Point<T>(@Label T x, T y) {
+            class Nested {}
+        }
+        enum State { READY, RUNNING; }
+        interface Contract { void execute(); }
+        @interface Marker { String value() default "x"; }
+    "#;
+    let unit = parse(source).unwrap();
+    let tree = print_java_ast(&unit, JavaAstPrinterOptions::default());
+    for expected in [
+        "Record Point",
+        "RecordComponent x",
+        "Enum State",
+        "EnumConstant READY",
+        "Interface Contract",
+        "AnnotationInterface Marker",
+        "AnnotationMember value",
+        "Class Nested",
+    ] {
+        assert!(tree.contains(expected), "missing {expected} in:\n{tree}");
+    }
+}
+
+#[test]
+fn span_and_source_fragment_options_are_independent() {
+    let source = "class C { void f() { return; } }";
+    let unit = parse(source).unwrap();
+
+    let spans = print_java_ast(
+        &unit,
+        JavaAstPrinterOptions {
+            show_spans: true,
+            show_source_fragments: false,
+        },
+    );
+    assert!(spans.contains(" @0.."));
+    assert!(!spans.contains(" source="));
+
+    let fragments = print_java_ast(
+        &unit,
+        JavaAstPrinterOptions {
+            show_spans: false,
+            show_source_fragments: true,
+        },
+    );
+    assert!(fragments.contains("source="));
+    assert!(!fragments.contains(" @0.."));
+    assert!(fragments.contains(r#"source="{ return; }""#));
+}

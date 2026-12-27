@@ -1,0 +1,494 @@
+//! Deterministic structural output for the Java syntax tree.
+//!
+//! This is a diagnostic tree printer, not a Java source formatter. Opaque
+//! source-backed regions are shown only when requested.
+
+use std::fmt::Write as _;
+use std::ops::ControlFlow;
+
+use super::visitor::JavaVisitor;
+use super::{
+    walk_annotation, walk_annotation_argument, walk_annotation_member, walk_annotation_value,
+    walk_class, walk_class_member, walk_compilation_unit, walk_constructor, walk_enum,
+    walk_enum_constant, walk_field, walk_interface, walk_interface_member, walk_java_type,
+    walk_method, walk_module, walk_package, walk_parameter, walk_record, walk_record_component,
+    walk_type_argument, walk_type_declaration, walk_type_header, walk_type_parameter, Annotation,
+    AnnotationArgument, AnnotationDeclaration, AnnotationMember, AnnotationValue, ClassDeclaration,
+    ClassMember, CompilationUnit, ConstructorDeclaration, EnumConstant, EnumDeclaration,
+    FieldDeclaration, ImportDeclaration, InterfaceDeclaration, InterfaceMember, JavaType,
+    MethodDeclaration, ModuleDeclaration, ModuleDirective, PackageDeclaration, Parameter,
+    RecordComponent, RecordDeclaration, SourceSpan, TypeArgument, TypeDeclaration, TypeHeader,
+    TypeParameter,
+};
+
+/// Options controlling optional details in structural AST output.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct JavaAstPrinterOptions {
+    /// Include byte ranges for nodes that carry source spans.
+    pub show_spans: bool,
+    /// Include original source for opaque bodies, arguments, and defaults.
+    pub show_source_fragments: bool,
+}
+
+/// Print a Java compilation unit as a deterministic, indented AST tree.
+pub fn print_java_ast(unit: &CompilationUnit, options: JavaAstPrinterOptions) -> String {
+    let mut printer = Printer {
+        output: String::new(),
+        depth: 0,
+        source: &unit.source.text,
+        options,
+    };
+    let _ = printer.visit_compilation_unit(unit);
+    printer.output
+}
+
+struct Printer<'a> {
+    output: String,
+    depth: usize,
+    source: &'a str,
+    options: JavaAstPrinterOptions,
+}
+
+impl Printer<'_> {
+    fn line(&mut self, label: &str, span: Option<SourceSpan>) {
+        for _ in 0..self.depth {
+            self.output.push_str("  ");
+        }
+        self.output.push_str(label);
+        if self.options.show_spans {
+            if let Some(span) = span {
+                let _ = write!(self.output, " @{}..{}", span.start, span.end);
+            }
+        }
+        self.output.push('\n');
+    }
+
+    fn open(&mut self, label: &str, span: Option<SourceSpan>) {
+        self.line(label, span);
+        self.depth += 1;
+    }
+
+    fn close(&mut self) {
+        self.depth -= 1;
+    }
+
+    fn fragment(&self, span: Option<SourceSpan>) -> String {
+        if !self.options.show_source_fragments {
+            return String::new();
+        }
+        span.map(|value| format!(" source={:?}", value.as_str(self.source)))
+            .unwrap_or_default()
+    }
+
+    fn annotations(&self, values: &[Annotation]) -> String {
+        if values.is_empty() {
+            String::new()
+        } else {
+            format!(
+                " annotations=[{}]",
+                values
+                    .iter()
+                    .map(|value| format!("@{}", value.name))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            )
+        }
+    }
+
+    fn modifiers(visibility: super::Visibility, modifiers: &[super::Modifier]) -> String {
+        format!(" visibility={visibility:?} modifiers={modifiers:?}")
+    }
+}
+
+impl JavaVisitor for Printer<'_> {
+    type Break = ();
+
+    fn visit_compilation_unit(&mut self, node: &CompilationUnit) -> ControlFlow<()> {
+        self.open("CompilationUnit", None);
+        self.line(&format!("SourceFile bytes={}", self.source.len()), None);
+        if let Some(package) = &node.package {
+            let _ = self.visit_package(package);
+        }
+        for import in &node.imports {
+            let _ = self.visit_import(import);
+        }
+        if let Some(module) = &node.module {
+            let _ = self.visit_module(module);
+        }
+        for ty in &node.types {
+            let _ = self.visit_type_declaration(ty);
+        }
+        self.close();
+        ControlFlow::Continue(())
+    }
+
+    fn visit_package(&mut self, node: &PackageDeclaration) -> ControlFlow<()> {
+        self.open(
+            &format!(
+                "Package {}{}",
+                node.name,
+                self.annotations(&node.annotations)
+            ),
+            Some(node.span),
+        );
+        let _ = walk_package(self, node);
+        self.close();
+        ControlFlow::Continue(())
+    }
+
+    fn visit_import(&mut self, node: &ImportDeclaration) -> ControlFlow<()> {
+        let kind = if node.is_static { "static " } else { "" };
+        let wildcard = if node.is_wildcard { ".*" } else { "" };
+        self.line(
+            &format!("Import {kind}{}{wildcard}", node.name),
+            Some(node.span),
+        );
+        ControlFlow::Continue(())
+    }
+
+    fn visit_module(&mut self, node: &ModuleDeclaration) -> ControlFlow<()> {
+        self.open(
+            &format!(
+                "Module {} open={}{}",
+                node.name,
+                node.is_open,
+                self.annotations(&node.annotations)
+            ),
+            Some(node.span),
+        );
+        let _ = walk_module(self, node);
+        self.close();
+        ControlFlow::Continue(())
+    }
+
+    fn visit_module_directive(&mut self, node: &ModuleDirective) -> ControlFlow<()> {
+        let (label, span) = match node {
+            ModuleDirective::Requires {
+                module,
+                is_static,
+                is_transitive,
+                span,
+            } => (
+                format!("Requires {module} static={is_static} transitive={is_transitive}"),
+                *span,
+            ),
+            ModuleDirective::Exports {
+                package,
+                targets,
+                span,
+            } => (format!("Exports {package} to={targets:?}"), *span),
+            ModuleDirective::Opens {
+                package,
+                targets,
+                span,
+            } => (format!("Opens {package} to={targets:?}"), *span),
+            ModuleDirective::Uses { service, span } => (format!("Uses {service}"), *span),
+            ModuleDirective::Provides {
+                service,
+                implementations,
+                span,
+            } => (
+                format!("Provides {service} with={implementations:?}"),
+                *span,
+            ),
+        };
+        self.line(&label, Some(span));
+        ControlFlow::Continue(())
+    }
+
+    fn visit_type_declaration(&mut self, node: &TypeDeclaration) -> ControlFlow<()> {
+        walk_type_declaration(self, node)
+    }
+
+    fn visit_class(&mut self, node: &ClassDeclaration) -> ControlFlow<()> {
+        self.open(
+            &format!(
+                "Class {}{}{}",
+                node.name,
+                Self::modifiers(node.visibility, &node.modifiers),
+                self.annotations(&node.annotations)
+            ),
+            Some(node.span),
+        );
+        let _ = walk_class(self, node);
+        self.close();
+        ControlFlow::Continue(())
+    }
+
+    fn visit_interface(&mut self, node: &InterfaceDeclaration) -> ControlFlow<()> {
+        self.open(
+            &format!("Interface {}", node.header.name),
+            Some(node.header.span),
+        );
+        let _ = walk_interface(self, node);
+        self.close();
+        ControlFlow::Continue(())
+    }
+
+    fn visit_enum(&mut self, node: &EnumDeclaration) -> ControlFlow<()> {
+        self.open(
+            &format!("Enum {}", node.header.name),
+            Some(node.header.span),
+        );
+        let _ = walk_enum(self, node);
+        self.close();
+        ControlFlow::Continue(())
+    }
+
+    fn visit_record(&mut self, node: &RecordDeclaration) -> ControlFlow<()> {
+        self.open(
+            &format!("Record {}", node.header.name),
+            Some(node.header.span),
+        );
+        let _ = walk_record(self, node);
+        self.close();
+        ControlFlow::Continue(())
+    }
+
+    fn visit_annotation_declaration(&mut self, node: &AnnotationDeclaration) -> ControlFlow<()> {
+        self.open(
+            &format!("AnnotationInterface {}", node.header.name),
+            Some(node.header.span),
+        );
+        for annotation in &node.header.annotations {
+            let _ = self.visit_annotation(annotation);
+        }
+        for member in &node.members {
+            let _ = self.visit_annotation_member(member);
+        }
+        self.close();
+        ControlFlow::Continue(())
+    }
+
+    fn visit_class_member(&mut self, node: &ClassMember) -> ControlFlow<()> {
+        walk_class_member(self, node)
+    }
+
+    fn visit_interface_member(&mut self, node: &InterfaceMember) -> ControlFlow<()> {
+        walk_interface_member(self, node)
+    }
+
+    fn visit_field(&mut self, node: &FieldDeclaration) -> ControlFlow<()> {
+        self.open(
+            &format!(
+                "Field {} type={}{}{}",
+                node.name,
+                node.type_name,
+                Self::modifiers(node.visibility, &node.modifiers),
+                self.annotations(&node.annotations)
+            ),
+            Some(node.span),
+        );
+        let _ = walk_field(self, node);
+        self.close();
+        ControlFlow::Continue(())
+    }
+
+    fn visit_method(&mut self, node: &MethodDeclaration) -> ControlFlow<()> {
+        self.open(
+            &format!(
+                "Method {} return={}{}{}{}",
+                node.name,
+                node.return_type,
+                Self::modifiers(node.visibility, &node.modifiers),
+                self.annotations(&node.annotations),
+                self.fragment(node.body)
+            ),
+            Some(node.span),
+        );
+        let _ = walk_method(self, node);
+        self.close();
+        ControlFlow::Continue(())
+    }
+
+    fn visit_constructor(&mut self, node: &ConstructorDeclaration) -> ControlFlow<()> {
+        self.open(
+            &format!(
+                "Constructor {}{}{}{}",
+                node.name,
+                Self::modifiers(node.visibility, &node.modifiers),
+                self.annotations(&node.annotations),
+                self.fragment(node.body)
+            ),
+            Some(node.span),
+        );
+        let _ = walk_constructor(self, node);
+        self.close();
+        ControlFlow::Continue(())
+    }
+
+    fn visit_parameter(&mut self, node: &Parameter) -> ControlFlow<()> {
+        self.open(
+            &format!(
+                "Parameter {} type={}{}",
+                node.name,
+                node.type_name,
+                self.annotations(&node.annotations)
+            ),
+            Some(node.span),
+        );
+        let _ = walk_parameter(self, node);
+        self.close();
+        ControlFlow::Continue(())
+    }
+
+    fn visit_type_header(&mut self, node: &TypeHeader) -> ControlFlow<()> {
+        self.open(
+            &format!(
+                "TypeHeader {}{}{}",
+                node.name,
+                Self::modifiers(node.visibility, &node.modifiers),
+                self.annotations(&node.annotations)
+            ),
+            Some(node.span),
+        );
+        let _ = walk_type_header(self, node);
+        self.close();
+        ControlFlow::Continue(())
+    }
+
+    fn visit_java_type(&mut self, node: &JavaType) -> ControlFlow<()> {
+        self.open(
+            &format!(
+                "JavaType {} arrays={}{}",
+                node.name,
+                node.array_dimensions,
+                self.annotations(&node.annotations)
+            ),
+            Some(node.span),
+        );
+        let _ = walk_java_type(self, node);
+        self.close();
+        ControlFlow::Continue(())
+    }
+
+    fn visit_type_argument(&mut self, node: &TypeArgument) -> ControlFlow<()> {
+        match node {
+            TypeArgument::Type(value) => {
+                self.open("TypeArgument", Some(value.span));
+                let _ = walk_type_argument(self, node);
+                self.close();
+            }
+            TypeArgument::Wildcard {
+                upper_bound,
+                lower_bound,
+                annotations,
+                span,
+            } => {
+                self.open(
+                    &format!(
+                        "Wildcard upper={} lower={}{}",
+                        upper_bound
+                            .as_deref()
+                            .map(|value| value.name.as_str())
+                            .unwrap_or("-"),
+                        lower_bound
+                            .as_deref()
+                            .map(|value| value.name.as_str())
+                            .unwrap_or("-"),
+                        self.annotations(annotations)
+                    ),
+                    Some(*span),
+                );
+                let _ = walk_type_argument(self, node);
+                self.close();
+            }
+        }
+        ControlFlow::Continue(())
+    }
+
+    fn visit_type_parameter(&mut self, node: &TypeParameter) -> ControlFlow<()> {
+        self.open(
+            &format!(
+                "TypeParameter {}{}",
+                node.name,
+                self.annotations(&node.annotations)
+            ),
+            Some(node.span),
+        );
+        let _ = walk_type_parameter(self, node);
+        self.close();
+        ControlFlow::Continue(())
+    }
+
+    fn visit_annotation(&mut self, node: &Annotation) -> ControlFlow<()> {
+        self.open(
+            &format!("Annotation @{} args={:?}", node.name, node.arguments),
+            Some(node.span),
+        );
+        let _ = walk_annotation(self, node);
+        self.close();
+        ControlFlow::Continue(())
+    }
+
+    fn visit_annotation_argument(&mut self, node: &AnnotationArgument) -> ControlFlow<()> {
+        self.open(
+            &format!("AnnotationArgument name={:?}", node.name),
+            Some(node.span),
+        );
+        let _ = walk_annotation_argument(self, node);
+        self.close();
+        ControlFlow::Continue(())
+    }
+
+    fn visit_annotation_value(&mut self, node: &AnnotationValue) -> ControlFlow<()> {
+        match node {
+            AnnotationValue::Annotation(value) => {
+                self.open("NestedAnnotationValue", Some(value.span));
+                let _ = walk_annotation_value(self, node);
+                self.close();
+            }
+            AnnotationValue::Array(values) => {
+                self.open(&format!("AnnotationArray len={}", values.len()), None);
+                let _ = walk_annotation_value(self, node);
+                self.close();
+            }
+            AnnotationValue::Expression(value) => {
+                self.line(&format!("AnnotationExpression {value:?}"), None);
+            }
+        }
+        ControlFlow::Continue(())
+    }
+
+    fn visit_enum_constant(&mut self, node: &EnumConstant) -> ControlFlow<()> {
+        self.open(
+            &format!(
+                "EnumConstant {}{}",
+                node.name,
+                self.fragment(node.arguments)
+            ),
+            Some(node.span),
+        );
+        let _ = walk_enum_constant(self, node);
+        self.close();
+        ControlFlow::Continue(())
+    }
+
+    fn visit_record_component(&mut self, node: &RecordComponent) -> ControlFlow<()> {
+        self.open(
+            &format!(
+                "RecordComponent {}{}",
+                node.name,
+                self.annotations(&node.annotations)
+            ),
+            Some(node.span),
+        );
+        let _ = walk_record_component(self, node);
+        self.close();
+        ControlFlow::Continue(())
+    }
+
+    fn visit_annotation_member(&mut self, node: &AnnotationMember) -> ControlFlow<()> {
+        self.open(
+            &format!(
+                "AnnotationMember {} default{}",
+                node.name,
+                self.fragment(node.default_value)
+            ),
+            Some(node.span),
+        );
+        let _ = walk_annotation_member(self, node);
+        self.close();
+        ControlFlow::Continue(())
+    }
+}
