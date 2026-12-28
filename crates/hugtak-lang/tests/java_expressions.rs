@@ -285,6 +285,29 @@ fn parses_lambda_expressions_with_typed_and_inferred_parameters() {
     }
 }
 
+#[rstest]
+#[case("(var value) -> value", vec!["value"])]
+#[case("(var left, var right) -> left + right", vec!["left", "right"])]
+fn parses_var_lambda_parameters(#[case] source: &str, #[case] expected_names: Vec<&str>) {
+    let expression = parse_expression(source).unwrap();
+    let ExpressionKind::Lambda(lambda) = expression.kind else {
+        panic!("expected lambda expression");
+    };
+
+    assert_eq!(
+        lambda
+            .parameters
+            .iter()
+            .map(|parameter| parameter.name.as_str())
+            .collect::<Vec<_>>(),
+        expected_names
+    );
+    assert!(lambda
+        .parameters
+        .iter()
+        .all(|parameter| parameter.type_name.as_deref() == Some("var")));
+}
+
 #[test]
 fn parses_block_lambda_bodies() {
     let source = "value -> { return value; }";
