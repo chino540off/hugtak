@@ -782,8 +782,14 @@ impl JavaVisitor for Printer<'_> {
         self.line(
             &format!(
                 "SwitchPattern {}{}",
-                node.type_name,
-                if node.is_record {
+                if node.is_unnamed {
+                    "_"
+                } else {
+                    &node.type_name
+                },
+                if node.is_unnamed {
+                    String::new()
+                } else if node.is_record {
                     format!(" ({} components)", node.components.len())
                 } else {
                     format!(" {}", node.name)
