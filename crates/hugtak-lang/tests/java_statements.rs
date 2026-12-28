@@ -347,6 +347,34 @@ fn parses_traditional_and_enhanced_for_loops() {
 }
 
 #[test]
+fn parses_var_in_traditional_and_enhanced_for_loop_variables() {
+    let source = "class Example { void run() { for (var i = 0; i < limit; i++) tick(i); for (var item : items) visit(item); } }";
+    let unit = parse(source).unwrap();
+    let hugtak_lang::java::TypeDeclaration::Class(class) = &unit.types[0] else {
+        panic!("expected class declaration");
+    };
+    let ClassMember::Method(method) = &class.members[0] else {
+        panic!("expected method declaration");
+    };
+    let statements = &method.body_ast.as_ref().unwrap().statements;
+
+    let hugtak_lang::java::Statement::For(traditional) = &statements[0] else {
+        panic!("expected traditional for statement");
+    };
+    let declaration = traditional
+        .initializer_declaration
+        .as_ref()
+        .expect("for initializer should be a local variable declaration");
+    assert_eq!(declaration.type_name, "var");
+    assert!(declaration.is_var);
+
+    let hugtak_lang::java::Statement::EnhancedFor(enhanced) = &statements[1] else {
+        panic!("expected enhanced for statement");
+    };
+    assert_eq!(enhanced.variable.as_str(source).trim(), "var item");
+}
+
+#[test]
 fn structural_printer_distinguishes_for_loop_forms() {
     let unit = parse(
         "class Example { void run() { for (;;) tick(); for (Item item : items) visit(item); } }",
