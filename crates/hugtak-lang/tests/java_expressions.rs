@@ -338,6 +338,34 @@ fn parses_switch_expression_type_patterns_and_yield_blocks() {
 }
 
 #[test]
+fn parses_nested_record_patterns_in_switch_expression_labels() {
+    let source = "switch (value) { case Point(int x, Point(int y, int z)) -> x; default -> 0; }";
+    let expression = parse_expression(source).unwrap();
+    let ExpressionKind::Switch(switch) = expression.kind else {
+        panic!("expected switch expression");
+    };
+    let pattern = switch.cases[0].labels[0]
+        .pattern
+        .as_ref()
+        .expect("expected record pattern");
+    assert!(pattern.is_record);
+    assert_eq!(pattern.type_name, "Point");
+    assert_eq!(pattern.components.len(), 2);
+    assert_eq!(pattern.components[0].type_name, "int");
+    assert_eq!(pattern.components[0].name, "x");
+    let nested = &pattern.components[1];
+    assert!(nested.is_record);
+    assert_eq!(nested.type_name, "Point");
+    assert_eq!(nested.components.len(), 2);
+    assert_eq!(nested.components[0].name, "y");
+    assert_eq!(nested.components[1].name, "z");
+    assert_eq!(
+        pattern.span.as_str(source),
+        "Point(int x, Point(int y, int z))"
+    );
+}
+
+#[test]
 fn parses_prefix_and_postfix_increment_expressions() {
     for source in ["++value", "--value", "value++", "value--"] {
         let expression = parse_expression(source).unwrap();

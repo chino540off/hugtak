@@ -780,7 +780,15 @@ impl JavaVisitor for Printer<'_> {
 
     fn visit_switch_pattern(&mut self, node: &super::SwitchPattern) -> ControlFlow<()> {
         self.line(
-            &format!("SwitchPattern {} {}", node.type_name, node.name),
+            &format!(
+                "SwitchPattern {}{}",
+                node.type_name,
+                if node.is_record {
+                    format!(" ({} components)", node.components.len())
+                } else {
+                    format!(" {}", node.name)
+                }
+            ),
             Some(node.span),
         );
         walk_switch_pattern(self, node)
