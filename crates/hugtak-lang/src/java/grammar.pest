@@ -226,10 +226,13 @@ statement_expression_braces = { "{" ~ statement_expression_item* ~ "}" }
 local_variable_declaration = { variable_modifiers ~ type_name ~ local_variable_declarator ~ ("," ~ local_variable_declarator)* ~ ";" }
 local_variable_declarator = { identifier ~ ("=" ~ local_variable_initializer)? }
 local_variable_initializer = { assignment_expression }
-string_literal = _{ "\"" ~ ("\\" ~ ANY | !("\"" | "\r" | "
-") ~ ANY)* ~ "\"" }
-char_literal = _{ "'" ~ ("\\" ~ ANY | !("'" | "\r" | "
-") ~ ANY)* ~ "'" }
+string_literal = _{ text_block | ordinary_string_literal }
+ordinary_string_literal = _{ "\"" ~ ("\\" ~ ANY | !("\"" | "\r" | "\n") ~ ANY)* ~ "\"" }
+text_block = @{ "\"\"\"" ~ text_block_opening_whitespace ~ text_block_line_terminator ~ text_block_content* ~ "\"\"\"" }
+text_block_opening_whitespace = _{ (" " | "\t")* }
+text_block_line_terminator = _{ "\r\n" | "\n" | "\r" }
+text_block_content = _{ "\\" ~ ANY | !("\"\"\"") ~ ANY }
+char_literal = _{ "'" ~ ("\\" ~ ANY | !("'" | "\r" | "\n") ~ ANY)* ~ "'" }
 
 modifiers = { modifier* }
 modifier = { "public" | "protected" | "private" | "static" | "final" | "abstract" | "synchronized" | "native" | "transient" | "volatile" | "strictfp" | "sealed" | "non-sealed" | "default" }
