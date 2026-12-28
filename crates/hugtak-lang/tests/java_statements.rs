@@ -821,3 +821,23 @@ fn parses_typed_expressions_in_switch_statement_labels() {
         Some(ExpressionKind::Binary { .. })
     ));
 }
+
+#[test]
+fn parses_unnamed_variables_in_declarations_and_parameters() {
+    let source = "class Example { void accept(int _) { int _ = 1; for (int _ : values) {} try {} catch (Exception _) {} java.util.function.BiFunction<Integer, Integer, Integer> f = (_, _) -> 0; } }";
+    let unit = parse(source).unwrap();
+    let TypeDeclaration::Class(class) = &unit.types[0] else {
+        panic!("expected class declaration");
+    };
+    let ClassMember::Method(method) = &class.members[0] else {
+        panic!("expected method declaration");
+    };
+
+    assert_eq!(method.parameters[0].name, "_");
+    let statements = &method.body_ast.as_ref().expect("method body").statements;
+    let Statement::LocalVariableDeclaration(declaration) = &statements[0] else {
+        panic!("expected local variable declaration");
+    };
+    assert_eq!(declaration.declarators[0].name, "_");
+    assert!(matches!(statements[1], Statement::EnhancedFor(_)));
+}

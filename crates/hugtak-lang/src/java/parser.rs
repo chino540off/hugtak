@@ -1967,6 +1967,7 @@ fn parse_switch_expression(pair: Pair<Rule>) -> AnnotationExpression {
 
 fn parse_switch_pattern(pair: Pair<Rule>) -> SwitchPattern {
     let pattern_span = expression_span(&pair);
+    let is_unnamed = pair.as_str() == "_";
     let is_record = pair.as_str().contains('(');
     let mut type_name = String::new();
     let mut name = String::new();
@@ -1984,6 +1985,7 @@ fn parse_switch_pattern(pair: Pair<Rule>) -> SwitchPattern {
         name,
         components,
         is_record,
+        is_unnamed,
         span: pattern_span,
     }
 }

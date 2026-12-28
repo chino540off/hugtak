@@ -479,3 +479,40 @@ fn structural_printer_includes_general_expression_nodes() {
     assert!(output.contains("MethodInvocation"));
     assert!(output.contains("BinaryExpression"));
 }
+
+#[test]
+fn parses_unnamed_and_nested_unnamed_patterns_in_switch_expressions() {
+    let source =
+        "switch (value) { case _ -> 0; case Point(_, Point(int _, _)) -> 1; default -> 2; }";
+    let expression = parse_expression(source).unwrap();
+    let ExpressionKind::Switch(switch) = expression.kind else {
+        panic!("expected switch expression");
+    };
+
+    let unnamed = switch.cases[0].labels[0]
+        .pattern
+        .as_ref()
+        .expect("expected unnamed pattern");
+    assert!(unnamed.is_unnamed);
+    assert_eq!(unnamed.span.as_str(source), "_");
+
+    let record = switch.cases[1].labels[0]
+        .pattern
+        .as_ref()
+        .expect("expected record pattern");
+    assert!(record.is_record);
+    assert!(record.components[0].is_unnamed);
+    let nested = &record.components[1];
+    assert!(nested.is_record);
+    assert_eq!(nested.components[0].name, "_");
+    assert!(nested.components[1].is_unnamed);
+}
+
+#[test]
+fn parses_unnamed_instanceof_pattern_bindings() {
+    let expression = parse_expression("value instanceof String _").unwrap();
+    let ExpressionKind::InstanceOf { pattern, .. } = expression.kind else {
+        panic!("expected instanceof expression");
+    };
+    assert_eq!(pattern.as_deref(), Some("_"));
+}

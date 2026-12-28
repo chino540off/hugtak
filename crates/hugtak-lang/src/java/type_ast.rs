@@ -104,6 +104,8 @@ pub struct SwitchPattern {
     /// Nested component patterns for record patterns, in source order.
     pub components: Vec<SwitchPattern>,
     pub is_record: bool,
+    /// Whether this is the standalone unnamed pattern (`_`).
+    pub is_unnamed: bool,
     pub span: SourceSpan,
 }
 
