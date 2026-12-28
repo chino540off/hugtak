@@ -1965,6 +1965,29 @@ fn parse_switch_expression(pair: Pair<Rule>) -> AnnotationExpression {
     }
 }
 
+fn parse_switch_pattern(pair: Pair<Rule>) -> SwitchPattern {
+    let pattern_span = expression_span(&pair);
+    let is_record = pair.as_str().contains('(');
+    let mut type_name = String::new();
+    let mut name = String::new();
+    let mut components = Vec::new();
+    for part in pair.into_inner() {
+        match part.as_rule() {
+            Rule::type_name => type_name = part.as_str().trim().to_owned(),
+            Rule::identifier => name = part.as_str().to_owned(),
+            Rule::switch_pattern => components.push(parse_switch_pattern(part)),
+            _ => {}
+        }
+    }
+    SwitchPattern {
+        type_name,
+        name,
+        components,
+        is_record,
+        span: pattern_span,
+    }
+}
+
 fn parse_switch_expression_case(pair: Pair<Rule>) -> SwitchExpressionCase {
     let source_span = expression_span(&pair);
     let mut labels = Vec::new();
@@ -1994,25 +2017,11 @@ fn parse_switch_expression_case(pair: Pair<Rule>) -> SwitchExpressionCase {
                                 });
                             }
                             Rule::switch_pattern => {
-                                let pattern_span = expression_span(&item);
-                                let mut type_name = String::new();
-                                let mut name = String::new();
-                                for part in item.into_inner() {
-                                    match part.as_rule() {
-                                        Rule::type_name => {
-                                            type_name = part.as_str().trim().to_owned()
-                                        }
-                                        Rule::identifier => name = part.as_str().to_owned(),
-                                        _ => {}
-                                    }
-                                }
+                                let pattern = parse_switch_pattern(item);
+                                let pattern_span = pattern.span;
                                 labels.push(SwitchExpressionLabel {
                                     expression: None,
-                                    pattern: Some(SwitchPattern {
-                                        type_name,
-                                        name,
-                                        span: pattern_span,
-                                    }),
+                                    pattern: Some(pattern),
                                     is_default: false,
                                     span: pattern_span,
                                 });

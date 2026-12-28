@@ -1035,10 +1035,10 @@ pub fn walk_switch_expression_label<V: JavaVisitor>(
     ControlFlow::Continue(())
 }
 
-pub fn walk_switch_pattern<V: JavaVisitor>(
-    _v: &mut V,
-    _n: &SwitchPattern,
-) -> ControlFlow<V::Break> {
+pub fn walk_switch_pattern<V: JavaVisitor>(v: &mut V, n: &SwitchPattern) -> ControlFlow<V::Break> {
+    for component in &n.components {
+        v.visit_switch_pattern(component)?;
+    }
     ControlFlow::Continue(())
 }
 

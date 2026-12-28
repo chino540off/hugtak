@@ -99,7 +99,11 @@ pub struct LambdaExpression {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SwitchPattern {
     pub type_name: String,
+    /// Binding name for a type pattern; empty for a record pattern.
     pub name: String,
+    /// Nested component patterns for record patterns, in source order.
+    pub components: Vec<SwitchPattern>,
+    pub is_record: bool,
     pub span: SourceSpan,
 }
 
