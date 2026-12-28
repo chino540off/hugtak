@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use hugtak_core::{
     attach_behavior, attach_structure, attach_to_behavior, attach_to_structure, detach_relation,
-    set_structure_other, Context, GraphError, NodeRef, RelationRef,
+    set_behavior_other, set_structure_other, Context, GraphError, NodeRef, ParentRef, RelationRef,
 };
 use rstest::rstest;
 
@@ -98,22 +98,216 @@ fn changing_other_keeps_clients_in_sync(context: Context) {
     set_structure_other(&structure, &b).unwrap();
     assert!(a.clients().read().unwrap().is_empty());
     assert_eq!(b.clients().read().unwrap().len(), 1);
-    assert!(structure
-        .other()
-        .read()
-        .unwrap()
-        .upgrade()
-        .is_some_and(|value| Arc::ptr_eq(&value, &b)));
+    let actual_target = structure.other().read().unwrap().clone();
+    assert!(Arc::ptr_eq(&actual_target, &b));
 }
 
 #[rstest]
 fn unbound_targets_undefined(context: Context) {
     let unbound = context.unbound();
-    let target = unbound
-        .other()
-        .read()
-        .unwrap()
-        .upgrade()
-        .expect("context owns Undefined");
+    let target = unbound.other().read().unwrap().clone();
     assert!(context.is_undefined(target.as_ref()));
+
+    let clients = target.clients().read().unwrap();
+    assert_eq!(clients.len(), 1);
+    let client = clients[0].upgrade().expect("context owns Unbound");
+    assert!(Arc::ptr_eq(&client, &unbound));
+}
+
+#[rstest]
+fn multiple_structures_can_share_one_strongly_owned_target(context: Context) {
+    // A variable declaration is a structure in a scope and points to its type.
+    let (_scope, scope_ref) = make_node("scope");
+    let (_class, class_ref) = make_node("User");
+    let (_first, first) = make_structure("user", &context);
+    let (_second, second) = make_structure("owner", &context);
+
+    attach_structure(&scope_ref, &first).unwrap();
+    attach_structure(&scope_ref, &second).unwrap();
+    set_structure_other(&first, &class_ref).unwrap();
+    set_structure_other(&second, &class_ref).unwrap();
+
+    assert_eq!(scope_ref.relations().read().unwrap().len(), 2);
+    assert_eq!(class_ref.clients().read().unwrap().len(), 2);
+    let first_target = first.other().read().unwrap().clone();
+    let second_target = second.other().read().unwrap().clone();
+    assert!(Arc::ptr_eq(&first_target, &class_ref));
+    assert!(Arc::ptr_eq(&second_target, &class_ref));
+}
+
+#[rstest]
+fn structure_keeps_its_target_alive(context: Context) {
+    let (target, target_ref) = make_node("target");
+    let target_weak = Arc::downgrade(&target_ref);
+    let (_structure, structure) = make_structure("reference", &context);
+
+    set_structure_other(&structure, &target_ref).unwrap();
+    drop(target_ref);
+    drop(target);
+
+    assert!(target_weak.upgrade().is_some());
+    drop(structure);
+    drop(_structure);
+    assert!(target_weak.upgrade().is_none());
+}
+
+#[rstest]
+fn replacing_a_structure_target_releases_the_old_target(context: Context) {
+    let (old_target, old_ref) = make_node("old");
+    let old_weak = Arc::downgrade(&old_ref);
+    let (_new_target, new_ref) = make_node("new");
+    let (_structure, structure) = make_structure("reference", &context);
+
+    set_structure_other(&structure, &old_ref).unwrap();
+    set_structure_other(&structure, &new_ref).unwrap();
+
+    assert!(old_ref.clients().read().unwrap().is_empty());
+    assert_eq!(new_ref.clients().read().unwrap().len(), 1);
+    let actual_target = structure.other().read().unwrap().clone();
+    assert!(Arc::ptr_eq(&actual_target, &new_ref));
+
+    drop(old_ref);
+    drop(old_target);
+    assert!(old_weak.upgrade().is_none());
+}
+
+#[rstest]
+fn setting_the_same_target_does_not_duplicate_reverse_clients(context: Context) {
+    let (_target, target_ref) = make_node("target");
+    let (_structure, structure) = make_structure("reference", &context);
+
+    set_structure_other(&structure, &target_ref).unwrap();
+    set_structure_other(&structure, &target_ref).unwrap();
+
+    assert_eq!(target_ref.clients().read().unwrap().len(), 1);
+}
+
+#[rstest]
+fn parent_owns_structure_but_structure_does_not_own_parent(context: Context) {
+    use hugtak_core::ParentRef;
+
+    let (scope, scope_ref) = make_node("scope");
+    let (variable, variable_ref) = make_structure("user", &context);
+    let variable_weak = Arc::downgrade(&variable_ref);
+    let scope_weak = Arc::downgrade(&scope_ref);
+
+    attach_structure(&scope_ref, &variable_ref).unwrap();
+    drop(variable_ref);
+    drop(variable);
+    assert!(variable_weak.upgrade().is_some());
+
+    let variable = variable_weak
+        .upgrade()
+        .expect("scope owns variable structure");
+    drop(scope_ref);
+    drop(scope);
+    assert!(scope_weak.upgrade().is_none());
+
+    let parent = variable.parent().read().unwrap();
+    match parent.as_ref().expect("parent metadata remains present") {
+        ParentRef::Node(parent) => assert!(parent.upgrade().is_none()),
+        _ => panic!("variable should have a node parent"),
+    }
+}
+
+#[rstest]
+fn multiple_behaviors_can_share_one_strongly_owned_structure_target(context: Context) {
+    let (_scope, scope_ref) = make_node("scope");
+    let (_declaration, declaration) = make_structure("method", &context);
+    let (_call_a, call_a) = make_behavior("call_a", &context);
+    let (_call_b, call_b) = make_behavior("call_b", &context);
+
+    attach_structure(&scope_ref, &declaration).unwrap();
+    attach_behavior(&scope_ref, &call_a).unwrap();
+    attach_behavior(&scope_ref, &call_b).unwrap();
+    set_behavior_other(&call_a, &declaration).unwrap();
+    set_behavior_other(&call_b, &declaration).unwrap();
+
+    assert_eq!(scope_ref.relations().read().unwrap().len(), 3);
+    assert_eq!(declaration.clients().read().unwrap().len(), 2);
+    let call_a_target = call_a.other().read().unwrap().clone();
+    let call_b_target = call_b.other().read().unwrap().clone();
+    assert!(Arc::ptr_eq(&call_a_target, &declaration));
+    assert!(Arc::ptr_eq(&call_b_target, &declaration));
+}
+
+#[rstest]
+fn behavior_keeps_its_structure_target_alive(context: Context) {
+    let (_target, target_ref) = make_structure("target", &context);
+    let target_weak = Arc::downgrade(&target_ref);
+    let (_behavior, behavior) = make_behavior("call", &context);
+
+    set_behavior_other(&behavior, &target_ref).unwrap();
+    drop(target_ref);
+    drop(_target);
+    assert!(target_weak.upgrade().is_some());
+
+    drop(behavior);
+    drop(_behavior);
+    assert!(target_weak.upgrade().is_none());
+}
+
+#[rstest]
+fn replacing_a_behavior_target_releases_the_old_structure(context: Context) {
+    let (_old_target, old_ref) = make_structure("old", &context);
+    let old_weak = Arc::downgrade(&old_ref);
+    let (_new_target, new_ref) = make_structure("new", &context);
+    let (_behavior, behavior) = make_behavior("call", &context);
+
+    set_behavior_other(&behavior, &old_ref).unwrap();
+    set_behavior_other(&behavior, &new_ref).unwrap();
+
+    assert!(old_ref.clients().read().unwrap().is_empty());
+    assert_eq!(new_ref.clients().read().unwrap().len(), 1);
+    let actual_target = behavior.other().read().unwrap().clone();
+    assert!(Arc::ptr_eq(&actual_target, &new_ref));
+
+    drop(old_ref);
+    drop(_old_target);
+    assert!(old_weak.upgrade().is_none());
+}
+
+#[rstest]
+fn setting_the_same_behavior_target_does_not_duplicate_reverse_clients(context: Context) {
+    let (_target, target_ref) = make_structure("target", &context);
+    let (_behavior, behavior) = make_behavior("call", &context);
+
+    set_behavior_other(&behavior, &target_ref).unwrap();
+    set_behavior_other(&behavior, &target_ref).unwrap();
+
+    assert_eq!(target_ref.clients().read().unwrap().len(), 1);
+}
+
+#[rstest]
+fn behavior_parent_owns_behavior_but_behavior_does_not_own_parent(context: Context) {
+    let (scope, scope_ref) = make_node("scope");
+    let (call, call_ref) = make_behavior("call", &context);
+    let call_weak = Arc::downgrade(&call_ref);
+    let scope_weak = Arc::downgrade(&scope_ref);
+
+    attach_behavior(&scope_ref, &call_ref).unwrap();
+    drop(call_ref);
+    drop(call);
+    assert!(call_weak.upgrade().is_some());
+
+    let call = call_weak.upgrade().expect("scope owns behavior");
+    drop(scope_ref);
+    drop(scope);
+    assert!(scope_weak.upgrade().is_none());
+
+    let parent = call.parent().read().unwrap();
+    match parent.as_ref().expect("parent metadata remains present") {
+        ParentRef::Node(parent) => assert!(parent.upgrade().is_none()),
+        _ => panic!("behavior should have a node parent"),
+    }
+}
+
+#[rstest]
+fn unbound_structure_keeps_its_behavior_clients_registered(context: Context) {
+    let (_behavior, behavior) = make_behavior("unbound_call", &context);
+    let unbound = context.unbound();
+    let clients = unbound.clients().read().unwrap();
+    assert_eq!(clients.len(), 1);
+    let client = clients[0].upgrade().expect("behavior is alive");
+    assert!(Arc::ptr_eq(&client, &behavior));
 }

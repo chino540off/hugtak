@@ -33,7 +33,7 @@ pub fn make_structure(name: &'static str, context: &Context) -> (Arc<TestStructu
         name,
         parent: RwLock::new(None),
         children: RwLock::new(Vec::new()),
-        other: RwLock::new(Arc::downgrade(&undefined)),
+        other: RwLock::new(undefined),
         clients: RwLock::new(Vec::new()),
     });
     let reference: StructureRef = value.clone();
@@ -46,9 +46,10 @@ pub fn make_behavior(name: &'static str, context: &Context) -> (Arc<TestBehavior
         name,
         parent: RwLock::new(None),
         children: RwLock::new(Vec::new()),
-        other: RwLock::new(Arc::downgrade(&unbound)),
+        other: RwLock::new(unbound.clone()),
     });
     let reference: BehaviorRef = value.clone();
+    hugtak_core::set_behavior_other(&reference, &unbound).expect("register behavior with Unbound");
     (value, reference)
 }
 
