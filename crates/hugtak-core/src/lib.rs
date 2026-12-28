@@ -64,7 +64,7 @@ pub trait Node: Visitable + Any + Send + Sync {
 pub trait Structure: Visitable + Any + Send + Sync {
     fn parent(&self) -> &RwLock<Option<ParentRef>>;
     fn children(&self) -> &RelationList;
-    fn other(&self) -> &RwLock<WeakNodeRef>;
+    fn other(&self) -> &RwLock<NodeRef>;
     fn clients(&self) -> &StructureClients;
     fn as_any(&self) -> &dyn Any;
 }
@@ -72,7 +72,7 @@ pub trait Structure: Visitable + Any + Send + Sync {
 pub trait Behavior: Visitable + Any + Send + Sync {
     fn parent(&self) -> &RwLock<Option<ParentRef>>;
     fn children(&self) -> &RelationList;
-    fn other(&self) -> &RwLock<WeakStructureRef>;
+    fn other(&self) -> &RwLock<StructureRef>;
     fn as_any(&self) -> &dyn Any;
 }
 
@@ -111,7 +111,7 @@ impl Node for Undefined {
 pub struct Unbound {
     parent: RwLock<Option<ParentRef>>,
     children: RelationList,
-    other: RwLock<WeakNodeRef>,
+    other: RwLock<NodeRef>,
     clients: StructureClients,
 }
 
@@ -128,7 +128,7 @@ impl Structure for Unbound {
     fn children(&self) -> &RelationList {
         &self.children
     }
-    fn other(&self) -> &RwLock<WeakNodeRef> {
+    fn other(&self) -> &RwLock<NodeRef> {
         &self.other
     }
     fn clients(&self) -> &StructureClients {
@@ -149,7 +149,9 @@ struct ContextInner {
 ///
 /// Keep a `Context` alive for as long as graph objects may refer to its
 /// placeholders. Real graph objects are expected to be kept alive by their
-/// owning graph/application; `other` and `clients` links are non-owning.
+/// owning graph/application. Structures strongly own their `other` nodes,
+/// while reverse `clients` links and relation `parent` links are weak. The
+/// resulting ownership graph must remain acyclic.
 #[derive(Clone)]
 pub struct Context {
     inner: Arc<ContextInner>,
@@ -172,9 +174,15 @@ impl Context {
         let unbound = Arc::new(Unbound {
             parent: RwLock::new(Some(ParentRef::PlaceholderRoot(Arc::downgrade(&root)))),
             children: RwLock::new(Vec::new()),
-            other: RwLock::new(Arc::downgrade(&undefined_ref)),
+            other: RwLock::new(undefined_ref.clone()),
             clients: RwLock::new(Vec::new()),
         });
+        let unbound_ref: StructureRef = unbound.clone();
+        undefined
+            .clients
+            .write()
+            .expect("new Undefined clients lock is not poisoned")
+            .push(Arc::downgrade(&unbound_ref));
         Self {
             inner: Arc::new(ContextInner {
                 _placeholder_root: root,
@@ -369,17 +377,18 @@ fn remove_behavior_client(target: &StructureRef, client: &BehaviorRef) -> Result
     Ok(())
 }
 
-/// Change a structure's target and keep `Node.clients` synchronized.
+/// Change a structure's strongly owned target and keep `Node.clients` synchronized.
+///
+/// The caller must preserve an acyclic ownership graph: the target must not
+/// already own the structure, directly or transitively.
 pub fn set_structure_other(client: &StructureRef, target: &NodeRef) -> Result<(), GraphError> {
     let _guard = mutation_lock()
         .lock()
         .map_err(|_| GraphError::LockPoisoned)?;
     let slot = client.other();
     let mut other = slot.write().map_err(|_| GraphError::LockPoisoned)?;
-    if let Some(old) = other.upgrade() {
-        remove_structure_client(&old, client)?;
-    }
-    let weak = Arc::downgrade(target);
+    let old = other.clone();
+    remove_structure_client(&old, client)?;
     let mut clients = target
         .clients()
         .write()
@@ -390,21 +399,22 @@ pub fn set_structure_other(client: &StructureRef, target: &NodeRef) -> Result<()
     {
         clients.push(Arc::downgrade(client));
     }
-    *other = weak;
+    *other = target.clone();
     Ok(())
 }
 
-/// Change a behavior's target and keep `Structure.clients` synchronized.
+/// Change a behavior's strongly owned target and keep `Structure.clients` synchronized.
+///
+/// The caller must preserve an acyclic ownership graph: the target structure
+/// must not already own the behavior, directly or transitively.
 pub fn set_behavior_other(client: &BehaviorRef, target: &StructureRef) -> Result<(), GraphError> {
     let _guard = mutation_lock()
         .lock()
         .map_err(|_| GraphError::LockPoisoned)?;
     let slot = client.other();
     let mut other = slot.write().map_err(|_| GraphError::LockPoisoned)?;
-    if let Some(old) = other.upgrade() {
-        remove_behavior_client(&old, client)?;
-    }
-    let weak = Arc::downgrade(target);
+    let old = other.clone();
+    remove_behavior_client(&old, client)?;
     let mut clients = target
         .clients()
         .write()
@@ -415,7 +425,7 @@ pub fn set_behavior_other(client: &BehaviorRef, target: &StructureRef) -> Result
     {
         clients.push(Arc::downgrade(client));
     }
-    *other = weak;
+    *other = target.clone();
     Ok(())
 }
 

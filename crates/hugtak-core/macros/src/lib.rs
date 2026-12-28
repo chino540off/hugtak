@@ -60,7 +60,7 @@ fn expand_structure(mut item: ItemStruct) -> syn::Result<proc_macro2::TokenStrea
     add_field(
         &mut item,
         "other",
-        quote!(::std::sync::RwLock<::hugtak_core::WeakNodeRef>),
+        quote!(::std::sync::RwLock<::hugtak_core::NodeRef>),
     )?;
     add_field(
         &mut item,
@@ -78,7 +78,7 @@ fn expand_structure(mut item: ItemStruct) -> syn::Result<proc_macro2::TokenStrea
         impl ::hugtak_core::Structure for #name {
             fn parent(&self) -> &::std::sync::RwLock<Option<::hugtak_core::ParentRef>> { &self.parent }
             fn children(&self) -> &::hugtak_core::RelationList { &self.children }
-            fn other(&self) -> &::std::sync::RwLock<::hugtak_core::WeakNodeRef> { &self.other }
+            fn other(&self) -> &::std::sync::RwLock<::hugtak_core::NodeRef> { &self.other }
             fn clients(&self) -> &::hugtak_core::StructureClients { &self.clients }
             fn as_any(&self) -> &dyn ::std::any::Any { self }
         }
@@ -95,7 +95,7 @@ fn expand_behavior(mut item: ItemStruct) -> syn::Result<proc_macro2::TokenStream
     add_field(
         &mut item,
         "other",
-        quote!(::std::sync::RwLock<::hugtak_core::WeakStructureRef>),
+        quote!(::std::sync::RwLock<::hugtak_core::StructureRef>),
     )?;
     let name = &item.ident;
     Ok(quote! {
@@ -108,7 +108,7 @@ fn expand_behavior(mut item: ItemStruct) -> syn::Result<proc_macro2::TokenStream
         impl ::hugtak_core::Behavior for #name {
             fn parent(&self) -> &::std::sync::RwLock<Option<::hugtak_core::ParentRef>> { &self.parent }
             fn children(&self) -> &::hugtak_core::RelationList { &self.children }
-            fn other(&self) -> &::std::sync::RwLock<::hugtak_core::WeakStructureRef> { &self.other }
+            fn other(&self) -> &::std::sync::RwLock<::hugtak_core::StructureRef> { &self.other }
             fn as_any(&self) -> &dyn ::std::any::Any { self }
         }
     })
@@ -131,13 +131,13 @@ pub fn node(_attr: TokenStream, input: TokenStream) -> TokenStream {
     run(input, expand_node)
 }
 
-/// Implements `Structure` and injects its parent, children, target, and clients.
+/// Implements `Structure` and injects its parent, children, strongly owned target, and weak reverse clients.
 #[proc_macro_attribute]
 pub fn structure(_attr: TokenStream, input: TokenStream) -> TokenStream {
     run(input, expand_structure)
 }
 
-/// Implements `Behavior` and injects its parent, children, and target.
+/// Implements `Behavior` and injects its parent, children, and strongly owned target.
 #[proc_macro_attribute]
 pub fn behavior(_attr: TokenStream, input: TokenStream) -> TokenStream {
     run(input, expand_behavior)
