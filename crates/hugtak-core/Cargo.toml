@@ -6,3 +6,6 @@ license.workspace = true
 
 [dependencies]
 hugtak-core-macros = { path = "macros" }
+
+[dev-dependencies]
+rstest = "0.26"
