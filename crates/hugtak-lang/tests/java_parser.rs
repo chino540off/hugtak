@@ -1,9 +1,13 @@
 #![cfg(feature = "java")]
 
+mod support;
+
 use hugtak_lang::java::{
     parse, parse_with_options, ClassMember, JavaParserOptions, JavaSourceLevel, Modifier,
     TypeArgument, TypeDeclaration, Visibility,
 };
+use rstest::rstest;
+use support::java::java_parser_options;
 
 const PERSON: &str = include_str!("corpus/java/person.java");
 
@@ -491,12 +495,11 @@ fn defaults_to_java_25_without_preview_features() {
     assert!(!unit.options.enable_preview_features);
 }
 
-#[test]
-fn supports_explicit_source_level_and_preview_configuration() {
-    let options = JavaParserOptions {
-        source_level: JavaSourceLevel::JAVA_21,
-        enable_preview_features: true,
-    };
+#[rstest]
+fn supports_explicit_source_level_and_preview_configuration(
+    java_parser_options: JavaParserOptions,
+) {
+    let options = java_parser_options;
     let unit = parse_with_options("class Sample {}", &options).unwrap();
 
     assert_eq!(unit.options, options);
@@ -504,12 +507,17 @@ fn supports_explicit_source_level_and_preview_configuration() {
     assert!(unit.options.enable_preview_features);
 }
 
-#[test]
-fn validates_supported_java_source_level_range() {
-    assert_eq!(JavaSourceLevel::new(8), Some(JavaSourceLevel::JAVA_8));
-    assert_eq!(JavaSourceLevel::new(25), Some(JavaSourceLevel::JAVA_25));
-    assert_eq!(JavaSourceLevel::new(7), None);
-    assert_eq!(JavaSourceLevel::new(26), None);
+#[rstest]
+#[case(8, Some(JavaSourceLevel::JAVA_8))]
+#[case(21, Some(JavaSourceLevel::JAVA_21))]
+#[case(25, Some(JavaSourceLevel::JAVA_25))]
+#[case(7, None)]
+#[case(26, None)]
+fn validates_supported_java_source_level_range(
+    #[case] release: u8,
+    #[case] expected: Option<JavaSourceLevel>,
+) {
+    assert_eq!(JavaSourceLevel::new(release), expected);
 }
 
 #[test]

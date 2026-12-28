@@ -6,14 +6,19 @@ use hugtak_lang::java::{
     parse, parse_expression, print_java_ast, walk_expression, Expression, ExpressionKind,
     JavaAstPrinterOptions, JavaVisitor,
 };
+use rstest::rstest;
 
-#[test]
-fn parses_literal_expressions_with_source_spans() {
-    for source in ["42", "'x'", "\"hello\"", "true", "false", "null"] {
-        let expression = parse_expression(source).unwrap();
-        assert_eq!(expression.span.as_str(source), source);
-        assert!(matches!(expression.kind, ExpressionKind::Literal(_)));
-    }
+#[rstest]
+#[case("42")]
+#[case("'x'")]
+#[case("\"hello\"")]
+#[case("true")]
+#[case("false")]
+#[case("null")]
+fn parses_literal_expressions_with_source_spans(#[case] source: &str) {
+    let expression = parse_expression(source).unwrap();
+    assert_eq!(expression.span.as_str(source), source);
+    assert!(matches!(expression.kind, ExpressionKind::Literal(_)));
 }
 
 #[test]
