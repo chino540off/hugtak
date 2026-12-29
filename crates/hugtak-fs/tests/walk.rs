@@ -37,14 +37,16 @@ fn walks_nested_directories_and_files() {
         .unwrap()
         .iter()
         .find_map(|relation| match relation {
-            RelationRef::Structure(link) => {
-                (link_target_path(link) == std::path::PathBuf::from("src"))
-                    .then(|| link.other().read().unwrap().clone())
-            }
+            RelationRef::Structure(link) => (link_target_path(link)
+                == std::path::PathBuf::from("src"))
+            .then(|| link.other().read().unwrap().clone()),
             RelationRef::Behavior(_) => None,
         })
         .unwrap();
-    let source_directory = source_directory.as_any().downcast_ref::<Directory>().unwrap();
+    let source_directory = source_directory
+        .as_any()
+        .downcast_ref::<Directory>()
+        .unwrap();
     assert_eq!(source_directory.path, std::path::PathBuf::from("src"));
     assert_eq!(source_directory.relations.read().unwrap().len(), 1);
 }
@@ -104,11 +106,8 @@ fn does_not_follow_symbolic_links() {
     #[cfg(unix)]
     std::os::unix::fs::symlink(outside.path(), temporary_directory.path().join("linked")).unwrap();
     #[cfg(windows)]
-    std::os::windows::fs::symlink_dir(
-        outside.path(),
-        temporary_directory.path().join("linked"),
-    )
-    .unwrap();
+    std::os::windows::fs::symlink_dir(outside.path(), temporary_directory.path().join("linked"))
+        .unwrap();
 
     let root = walk(temporary_directory.path()).unwrap();
     assert!(root.relations.read().unwrap().is_empty());

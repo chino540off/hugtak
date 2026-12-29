@@ -82,11 +82,7 @@ fn walk_directory(
     Ok(directory)
 }
 
-fn add_link(
-    parent: &Arc<Directory>,
-    target: NodeRef,
-    context: &Context,
-) -> Result<(), WalkError> {
+fn add_link(parent: &Arc<Directory>, target: NodeRef, context: &Context) -> Result<(), WalkError> {
     let link = Arc::new(Link {
         parent: RwLock::new(None),
         children: RwLock::new(Vec::new()),
