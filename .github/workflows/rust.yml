@@ -20,6 +20,8 @@ jobs:
       matrix:
         command:
           - cargo test --workspace
+          - cargo test -p hugtak-fs --no-default-features
+          - cargo test -p hugtak-fs --no-default-features --features git
           - cargo test -p hugtak-lang --no-default-features
           - cargo test -p hugtak-lang --no-default-features --features java
           - cargo test --workspace --all-features
