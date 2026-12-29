@@ -1,14 +1,15 @@
-use std::fs;
-use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::Arc;
 
 use clap::{Parser, Subcommand};
+use hugtak_core::{Node, RelationRef};
+use hugtak_fs::{Directory, JavaFile};
 use hugtak_lang::java::{print_java_ast, JavaAstPrinterOptions};
-use hugtak_lang::utils::{parse_source, resolve_language, ParsedUnit};
+use hugtak_lang::utils::{parse_source, Language, ParsedUnit};
 
 #[derive(Debug, Parser)]
-#[command(name = "hugtak", version, about = "Inspect language ASTs")]
+#[command(name = "hugtak", version, about = "Inspect and parse source projects")]
 struct Cli {
     #[command(subcommand)]
     command: Command,
@@ -16,23 +17,14 @@ struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Command {
-    /// Parse source and print its structural AST.
-    Ast {
-        /// Source language. Inferred from each file extension when possible.
-        #[arg(long, short)]
-        lang: Option<String>,
+    /// Discover and parse all supported source files in a directory or Git repository.
+    Parse {
+        /// Local directory, source file, or Git repository URL.
+        source: String,
 
-        /// Include source byte spans in the AST output.
+        /// Git revision (commit, branch, or tag); only valid for Git URLs.
         #[arg(long)]
-        spans: bool,
-
-        /// Include source text for opaque AST regions.
-        #[arg(long = "source-fragments")]
-        source_fragments: bool,
-
-        /// Input source files. Use '-' for standard input; stdin is used when omitted.
-        #[arg(value_name = "FILE", num_args = 0..)]
-        files: Vec<PathBuf>,
+        revision: Option<String>,
     },
 }
 
@@ -49,85 +41,78 @@ fn main() -> ExitCode {
 
 fn run(cli: Cli) -> Result<(), String> {
     match cli.command {
-        Command::Ast {
-            lang,
-            spans,
-            source_fragments,
-            files,
-        } => run_ast(lang.as_deref(), spans, source_fragments, files),
+        Command::Parse { source, revision } => run_parse(&source, revision.as_deref()),
     }
 }
 
-fn run_ast(
-    explicit_language: Option<&str>,
-    spans: bool,
-    source_fragments: bool,
-    files: Vec<PathBuf>,
-) -> Result<(), String> {
-    let inputs = if files.is_empty() {
-        vec![PathBuf::from("-")]
-    } else {
-        files
-    };
+fn run_parse(source: &str, revision: Option<&str>) -> Result<(), String> {
+    let mut java_files = Vec::new();
 
-    if inputs.iter().filter(|path| *path == Path::new("-")).count() > 1 {
-        return Err("error: standard input ('-') may be specified only once".to_owned());
+    if is_git_remote(source) {
+        let root = hugtak_fs::git::walk(source, revision)
+            .map_err(|error| format!("cannot walk Git repository '{source}': {error}"))?;
+        collect_java_files(&root, &mut java_files)?;
+    } else {
+        if revision.is_some() {
+            return Err("--revision can only be used with a Git repository URL".to_owned());
+        }
+
+        let path = Path::new(source);
+        let canonical = path
+            .canonicalize()
+            .map_err(|error| format!("cannot access '{}': {error}", path.display()))?;
+        if canonical.is_dir() {
+            let root = hugtak_fs::walk(&canonical).map_err(|error| error.to_string())?;
+            collect_java_files(&root, &mut java_files)?;
+        } else if canonical.is_file() {
+            let node = hugtak_fs::walk_file(&canonical).map_err(|error| error.to_string())?;
+            if let Some(file) = node.as_any().downcast_ref::<JavaFile>() {
+                java_files.push((file.path.clone(), Arc::clone(&file.content)));
+            }
+        } else {
+            return Err(format!(
+                "'{}' is not a file or directory",
+                canonical.display()
+            ));
+        }
     }
 
-    let multiple_inputs = inputs.len() > 1;
+    java_files.sort_by(|left, right| left.0.cmp(&right.0));
+    if java_files.is_empty() {
+        return Err(format!("no supported source files found in '{source}'"));
+    }
+
     let mut failures = Vec::new();
-
-    for input in inputs {
-        let language = match resolve_language(
-            explicit_language,
-            if input == Path::new("-") {
-                None
-            } else {
-                Some(&input)
-            },
-        ) {
-            Ok(language) => language,
-            Err(error) => {
-                failures.push(format!("{}: error: {error}", input.display()));
-                continue;
+    let mut parsed_count = 0usize;
+    for (path, content) in &java_files {
+        match parse_source(Language::Java, content) {
+            Ok(ParsedUnit::Java(unit)) => {
+                println!("== {} ==", path.display());
+                print!(
+                    "{}",
+                    print_java_ast(
+                        &unit,
+                        JavaAstPrinterOptions {
+                            show_spans: false,
+                            show_source_fragments: false,
+                        },
+                    )
+                );
+                parsed_count += 1;
             }
-        };
-
-        let (source_name, source) = match read_source(&input) {
-            Ok(source) => source,
-            Err(error) => {
-                failures.push(error);
-                continue;
-            }
-        };
-
-        let parsed = match parse_source(language, &source) {
-            Ok(parsed) => parsed,
             Err(error) => {
                 let location = match &error {
                     hugtak_lang::utils::ParseSourceError::Java(error) => {
                         let (line, column) = error.line_column();
-                        format!("{}:{line}:{column}", source_name.display())
+                        format!("{}:{line}:{column}", path.display())
                     }
                 };
                 failures.push(format!("{location}: error: {error}"));
-                continue;
             }
-        };
-
-        if multiple_inputs {
-            println!("== {} ==", source_name.display());
-        }
-
-        let options = JavaAstPrinterOptions {
-            show_spans: spans,
-            show_source_fragments: source_fragments,
-        };
-        match parsed {
-            ParsedUnit::Java(unit) => print!("{}", print_java_ast(&unit, options)),
         }
     }
 
+    println!("Parsed {parsed_count}/{} source file(s).", java_files.len());
     if failures.is_empty() {
         Ok(())
     } else {
@@ -135,16 +120,50 @@ fn run_ast(
     }
 }
 
-fn read_source(input: &Path) -> Result<(PathBuf, String), String> {
-    if input != Path::new("-") {
-        let source = fs::read_to_string(input)
-            .map_err(|error| format!("{}: error: {error}", input.display()))?;
-        return Ok((input.to_owned(), source));
+fn collect_java_files(
+    directory: &Directory,
+    files: &mut Vec<(PathBuf, Arc<str>)>,
+) -> Result<(), String> {
+    let relations = directory
+        .relations
+        .read()
+        .map_err(|_| {
+            format!(
+                "filesystem graph lock poisoned at '{}'",
+                directory.path.display()
+            )
+        })?
+        .clone();
+
+    for relation in relations {
+        let RelationRef::Structure(link) = relation else {
+            continue;
+        };
+        let target = link
+            .other()
+            .read()
+            .map_err(|_| {
+                format!(
+                    "filesystem link lock poisoned at '{}'",
+                    directory.path.display()
+                )
+            })?
+            .clone();
+
+        if let Some(file) = target.as_any().downcast_ref::<JavaFile>() {
+            files.push((file.path.clone(), Arc::clone(&file.content)));
+        } else if let Some(child) = target.as_any().downcast_ref::<Directory>() {
+            collect_java_files(child, files)?;
+        }
     }
 
-    let mut source = String::new();
-    io::stdin()
-        .read_to_string(&mut source)
-        .map_err(|error| format!("<stdin>: error: {error}"))?;
-    Ok((PathBuf::from("<stdin>"), source))
+    Ok(())
+}
+
+fn is_git_remote(source: &str) -> bool {
+    source.starts_with("https://")
+        || source.starts_with("http://")
+        || source.starts_with("ssh://")
+        || source.starts_with("git://")
+        || source.starts_with("git@")
 }

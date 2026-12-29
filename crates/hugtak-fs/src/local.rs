@@ -28,6 +28,31 @@ pub fn walk(root: impl AsRef<Path>) -> Result<Arc<Directory>, WalkError> {
     walk_directory(&root_path, &root_path, &context)
 }
 
+/// Build a filesystem node for one local regular file.
+///
+/// Unlike `walk`, this does not traverse the file's parent directory or any
+/// sibling entries. The node path is relative to the file's parent directory.
+pub fn walk_file(file: impl AsRef<Path>) -> Result<NodeRef, WalkError> {
+    let path = fs::canonicalize(file)?;
+    let metadata = fs::metadata(&path)?;
+    if !metadata.is_file() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "filesystem graph file root must be a regular file",
+        )
+        .into());
+    }
+
+    let relative_path = path
+        .file_name()
+        .map(Path::new)
+        .expect("canonical file must have a file name")
+        .to_path_buf();
+    file_node(relative_path, metadata.len(), || {
+        Ok(Arc::<str>::from(fs::read_to_string(&path)?))
+    })
+}
+
 fn walk_directory(
     root_path: &Path,
     directory_path: &Path,

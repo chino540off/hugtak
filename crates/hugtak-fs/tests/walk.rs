@@ -2,7 +2,7 @@ use std::fs;
 use std::sync::Arc;
 
 use hugtak_core::{Node, RelationRef, Structure};
-use hugtak_fs::{walk, Directory, File, JavaFile};
+use hugtak_fs::{walk, walk_file, Directory, File, JavaFile};
 
 fn link_target_path(link: Arc<dyn Structure>) -> std::path::PathBuf {
     let target = link.other().read().unwrap().clone();
@@ -137,4 +137,28 @@ fn link_target_is_owned_by_the_hugtak_structure() {
     };
     let target = link.other().read().unwrap().clone();
     assert!(target.as_any().is::<File>());
+}
+
+#[test]
+fn walks_a_single_java_file_without_scanning_siblings() {
+    let temporary_directory = tempfile::tempdir().unwrap();
+    let source = temporary_directory.path().join("Selected.java");
+    fs::write(&source, "class Selected {}").unwrap();
+    fs::write(temporary_directory.path().join("Broken.java"), [0xff, 0xfe]).unwrap();
+
+    let node = walk_file(&source).unwrap();
+    let java = node.as_any().downcast_ref::<JavaFile>().unwrap();
+    assert_eq!(java.path, std::path::PathBuf::from("Selected.java"));
+    assert_eq!(&*java.content, "class Selected {}");
+}
+
+#[test]
+fn rejects_a_directory_as_a_single_file_root() {
+    let temporary_directory = tempfile::tempdir().unwrap();
+    let result = walk_file(temporary_directory.path());
+    assert!(matches!(
+        result,
+        Err(hugtak_fs::WalkError::Io(ref error))
+            if error.kind() == std::io::ErrorKind::InvalidInput
+    ));
 }
