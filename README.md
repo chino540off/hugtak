@@ -34,7 +34,9 @@ hugtak/
 ├── crates/
 │   ├── hugtak-core/       # graph traits, references, context, placeholders
 │   │   └── macros/        # internal proc-macro companion for the core API
-│   └── hugtak-lang/       # language front-ends, ASTs, and AST inspection CLI
+│   ├── hugtak-lang/       # language front-ends and ASTs
+│   ├── hugtak-fs/         # local and Git filesystem models
+│   └── hugtak-cli/        # hugtak command-line interface
 └── examples/
     └── model.rs
 ```
@@ -144,37 +146,31 @@ the syntax represented by its grammar. Some source-backed regions, such as metho
 bodies and expression-valued annotation arguments, remain opaque rather than
 being parsed into expression/statement nodes.
 
-## AST inspection CLI
+## Command-line interface
 
-The `hugtak` binary is part of `hugtak-lang` and prints a deterministic structural
-view of parsed ASTs. Java is currently the only available language. Language
-selection is shared through the public `hugtak_lang::utils` API, which detects
-supported file extensions and dispatches source text to the selected parser.
+The `hugtak` binary lives in the `hugtak-cli` crate. The `parse` command
+discovers and parses supported source files in a project.
 
-Read one or more Java source files (language inferred from `.java`):
-
-```sh
-cargo run -p hugtak-lang --bin hugtak -- ast path/to/One.java path/to/Two.java
-```
-
-Read source from standard input (the language must be specified):
+The command accepts a local directory, a single local source file, or a Git
+repository URL. Java is inferred from the filesystem model; no language
+argument is needed. A Git revision may be selected with `--revision`:
 
 ```sh
-cat Example.java | cargo run -p hugtak-lang --bin hugtak -- ast --lang java
-cargo run -p hugtak-lang --bin hugtak -- ast --lang java -
+cargo run -p hugtak-cli -- parse ./src
+cargo run -p hugtak-cli -- parse ./src/Main.java
+cargo run -p hugtak-cli -- parse https://github.com/example/project.git
+cargo run -p hugtak-cli -- parse https://github.com/example/project.git --revision v1.2.0
 ```
 
-An explicit language can also be supplied for files whose extension is not
-recognized. Optional diagnostic details can be enabled independently:
+For a single file, the filesystem layer builds only that file node rather than
+walking its parent directory and filtering sibling entries. For a directory or
+Git repository, the command traverses the corresponding filesystem model.
 
-```sh
-cargo run -p hugtak-lang --bin hugtak -- ast --spans --source-fragments Example.java
-```
-
-The command-line interface uses `clap`. Parser diagnostics are written to
-standard error with the input name and one-based line and column. Multiple
-files are processed in argument order; failures are reported while later files
-are still inspected, and the command exits non-zero if any input fails.
+The `parse` command builds an in-memory filesystem model, discovers Java
+source nodes, and parses their retained source contents. It prints each
+structural AST and a summary; parse errors are reported while other files
+continue to be processed, and any parse failure makes the command exit non-zero.
+No persistent model is written.
 
 ## Status
 
