@@ -54,11 +54,8 @@ fn walks_nested_directories_and_files() {
 #[test]
 fn represents_java_sources_without_parsing_them() {
     let temporary_directory = tempfile::tempdir().unwrap();
-    fs::write(
-        temporary_directory.path().join("Sample.java"),
-        "this is deliberately not valid Java",
-    )
-    .unwrap();
+    let source = "this is deliberately not valid Java";
+    fs::write(temporary_directory.path().join("Sample.java"), source).unwrap();
 
     let root = walk(temporary_directory.path()).unwrap();
     let relations = root.relations.read().unwrap();
@@ -68,13 +65,14 @@ fn represents_java_sources_without_parsing_them() {
             target
                 .as_any()
                 .downcast_ref::<JavaFile>()
-                .map(|file| (file.path.clone(), file.size))
+                .map(|file| (file.path.clone(), file.size, Arc::clone(&file.content)))
         }
         RelationRef::Behavior(_) => None,
     });
-    let (path, size) = java_file.unwrap();
+    let (path, size, content) = java_file.unwrap();
     assert_eq!(path, std::path::PathBuf::from("Sample.java"));
-    assert_eq!(size, "this is deliberately not valid Java".len() as u64);
+    assert_eq!(size, source.len() as u64);
+    assert_eq!(&*content, source);
 }
 
 #[test]

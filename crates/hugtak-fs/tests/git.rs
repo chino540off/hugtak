@@ -1,6 +1,7 @@
 #![cfg(feature = "git")]
 
 use std::fs;
+use std::sync::Arc;
 
 use git2::{IndexAddOption, Repository, Signature};
 use hugtak_core::{Node, RelationRef};
@@ -104,6 +105,24 @@ fn walks_the_default_remote_revision(repository: (tempfile::TempDir, git2::Oid, 
         ]
     );
 
+    let java = root
+        .relations
+        .read()
+        .unwrap()
+        .iter()
+        .find_map(|relation| match relation {
+            RelationRef::Structure(link) => {
+                let target = link.other().read().unwrap().clone();
+                target
+                    .as_any()
+                    .downcast_ref::<JavaFile>()
+                    .map(|file| Arc::clone(&file.content))
+            }
+            RelationRef::Behavior(_) => None,
+        })
+        .unwrap();
+    assert_eq!(&*java, "class Old {}");
+
     let source_paths = root
         .relations
         .read()
@@ -146,6 +165,10 @@ fn walks_an_explicit_commit_revision(repository: (tempfile::TempDir, git2::Oid, 
         RelationRef::Behavior(_) => panic!("expected a file link"),
     };
     assert!(target.as_any().is::<JavaFile>());
+    assert_eq!(
+        &*target.as_any().downcast_ref::<JavaFile>().unwrap().content,
+        "class Old {}"
+    );
 }
 
 #[rstest]
