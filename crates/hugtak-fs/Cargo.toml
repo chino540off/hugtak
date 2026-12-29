@@ -1,0 +1,11 @@
+[package]
+name = "hugtak-fs"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+hugtak-core.workspace = true
+
+[dev-dependencies]
+tempfile = "3"
