@@ -2,9 +2,9 @@ use std::fs;
 use std::sync::Arc;
 
 use hugtak_core::{Node, RelationRef, Structure};
-use hugtak_fs::{walk, Directory, File, JavaFile, Link};
+use hugtak_fs::{walk, Directory, File, JavaFile};
 
-fn link_target_path(link: &Arc<dyn Structure>) -> std::path::PathBuf {
+fn link_target_path(link: Arc<dyn Structure>) -> std::path::PathBuf {
     let target = link.other().read().unwrap().clone();
     if let Some(directory) = target.as_any().downcast_ref::<Directory>() {
         directory.path.clone()
@@ -37,7 +37,7 @@ fn walks_nested_directories_and_files() {
         .unwrap()
         .iter()
         .find_map(|relation| match relation {
-            RelationRef::Structure(link) => (link_target_path(link)
+            RelationRef::Structure(link) => (link_target_path(Arc::clone(&link))
                 == std::path::PathBuf::from("src"))
             .then(|| link.other().read().unwrap().clone()),
             RelationRef::Behavior(_) => None,
@@ -134,7 +134,7 @@ fn link_target_is_owned_by_the_hugtak_structure() {
 
     let root = walk(temporary_directory.path()).unwrap();
     let link = match &root.relations.read().unwrap()[0] {
-        RelationRef::Structure(link) => Arc::clone(link),
+        RelationRef::Structure(link) => Arc::clone(&link),
         RelationRef::Behavior(_) => panic!("expected a filesystem link"),
     };
     let target = link.other().read().unwrap().clone();

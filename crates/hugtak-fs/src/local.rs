@@ -4,11 +4,11 @@ use std::fs;
 use std::path::Path;
 use std::sync::{Arc, RwLock};
 
-use hugtak_core::{attach_structure, set_structure_other, Context, NodeRef, StructureRef};
+use hugtak_core::{Context, NodeRef};
 
 use crate::errors::WalkError;
-use crate::model::{Directory, File, JavaFile, Link};
-use crate::utils::is_java_source;
+use crate::model::Directory;
+use crate::utils::{add_link, file_node};
 
 /// Recursively walk a local directory and return its root Hugtak node.
 ///
@@ -60,38 +60,13 @@ fn walk_directory(
                 .strip_prefix(root_path)
                 .expect("file must be inside traversal root")
                 .to_path_buf();
-            let child: NodeRef = if is_java_source(&path) {
-                Arc::new(JavaFile {
-                    path: relative_path,
-                    size: metadata.len(),
-                    relations: RwLock::new(Vec::new()),
-                    clients: RwLock::new(Vec::new()),
-                })
-            } else {
-                Arc::new(File {
-                    path: relative_path,
-                    size: metadata.len(),
-                    relations: RwLock::new(Vec::new()),
-                    clients: RwLock::new(Vec::new()),
-                })
-            };
-            add_link(&directory, child, context)?;
+            add_link(
+                &directory,
+                file_node(relative_path, metadata.len()),
+                context,
+            )?;
         }
     }
 
     Ok(directory)
-}
-
-fn add_link(parent: &Arc<Directory>, target: NodeRef, context: &Context) -> Result<(), WalkError> {
-    let link = Arc::new(Link {
-        parent: RwLock::new(None),
-        children: RwLock::new(Vec::new()),
-        other: RwLock::new(context.undefined()),
-        clients: RwLock::new(Vec::new()),
-    });
-    let parent_ref: NodeRef = parent.clone();
-    let link_ref: StructureRef = link;
-    attach_structure(&parent_ref, &link_ref)?;
-    set_structure_other(&link_ref, &target)?;
-    Ok(())
 }

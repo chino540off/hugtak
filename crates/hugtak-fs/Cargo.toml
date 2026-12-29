@@ -4,8 +4,19 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[features]
+default = []
+git = ["dep:git2"]
+
 [dependencies]
+git2 = { version = "0.20", optional = true }
 hugtak-core.workspace = true
+tempfile = "3"
 
 [dev-dependencies]
-tempfile = "3"
+rstest = "0.26"
+
+[[test]]
+name = "git"
+path = "tests/git.rs"
+required-features = ["git"]
