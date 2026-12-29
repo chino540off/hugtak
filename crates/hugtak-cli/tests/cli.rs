@@ -1,0 +1,99 @@
+use std::process::Command;
+
+fn cli() -> Command {
+    Command::new(env!("CARGO_BIN_EXE_hugtak"))
+}
+
+#[test]
+fn parse_discovers_and_parses_java_files_in_a_directory() {
+    let root = std::env::temp_dir().join(format!("hugtak-cli-parse-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(root.join("nested")).unwrap();
+    std::fs::write(root.join("Main.java"), "class Main {}").unwrap();
+    std::fs::write(root.join("nested/Helper.java"), "class Helper {}").unwrap();
+    std::fs::write(root.join("README.md"), "# ignored").unwrap();
+
+    let output = cli()
+        .arg("parse")
+        .arg(&root)
+        .output()
+        .expect("CLI should start");
+    let _ = std::fs::remove_dir_all(&root);
+
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    assert!(stdout.contains("Class Main"));
+    assert!(stdout.contains("Class Helper"));
+    assert!(stdout.contains("Parsed 2/2 source file(s)."));
+}
+
+#[test]
+fn parse_accepts_a_single_java_file_without_scanning_siblings() {
+    let root = std::env::temp_dir().join(format!("hugtak-cli-single-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    let path = root.join("Single.java");
+    std::fs::write(&path, "class SingleFile {}").unwrap();
+    std::fs::write(root.join("Broken.java"), [0xff, 0xfe]).unwrap();
+
+    let output = cli()
+        .arg("parse")
+        .arg(&path)
+        .output()
+        .expect("CLI should start");
+    let _ = std::fs::remove_dir_all(&root);
+
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(String::from_utf8(output.stdout)
+        .unwrap()
+        .contains("Class SingleFile"));
+}
+
+#[test]
+fn parse_reports_invalid_sources_and_continues() {
+    let root = std::env::temp_dir().join(format!("hugtak-cli-invalid-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    std::fs::write(root.join("Broken.java"), "class Broken {").unwrap();
+    std::fs::write(root.join("Valid.java"), "class Valid {}").unwrap();
+
+    let output = cli()
+        .arg("parse")
+        .arg(&root)
+        .output()
+        .expect("CLI should start");
+    let _ = std::fs::remove_dir_all(&root);
+
+    assert!(!output.status.success());
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    let stderr = String::from_utf8(output.stderr).unwrap();
+    assert!(stdout.contains("Class Valid"));
+    assert!(stdout.contains("Parsed 1/2 source file(s)."));
+    assert!(stderr.contains("Broken.java:1:"));
+}
+
+#[test]
+fn parse_rejects_revision_for_local_sources() {
+    let root = std::env::temp_dir().join(format!("hugtak-cli-revision-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+
+    let output = cli()
+        .args(["parse", root.to_str().unwrap(), "--revision", "main"])
+        .output()
+        .expect("CLI should start");
+    let _ = std::fs::remove_dir_all(&root);
+
+    assert!(!output.status.success());
+    assert!(String::from_utf8(output.stderr)
+        .unwrap()
+        .contains("--revision can only be used"));
+}
