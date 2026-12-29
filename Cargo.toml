@@ -5,6 +5,7 @@ members = [
     "crates/hugtak-core/macros",
     "crates/hugtak-lang",
     "crates/hugtak-fs",
+    "crates/hugtak-cli",
 ]
 
 [workspace.package]

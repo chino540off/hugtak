@@ -6,26 +6,14 @@ license.workspace = true
 
 [dependencies]
 hugtak-core.workspace = true
-clap = { version = "4.5", features = ["derive"], optional = true }
 pest = { version = "2.7", optional = true }
 pest_derive = { version = "2.7", optional = true }
 
 [dev-dependencies]
 rstest = "0.26"
 
-[[bin]]
-name = "hugtak"
-path = "src/bin/hugtak.rs"
-required-features = ["cli"]
-
-[[test]]
-name = "cli"
-path = "tests/cli.rs"
-required-features = ["cli"]
-
 [features]
-default = ["all"]
-all = ["languages", "cli"]
+default = ["languages"]
+all = ["languages"]
 languages = ["java"]
-cli = ["dep:clap", "java"]
 java = ["dep:pest", "dep:pest_derive"]
