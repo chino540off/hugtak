@@ -31,6 +31,6 @@ pub struct JavaFile {
 
 /// A directory entry connecting its parent directory to a child node.
 ///
-/// The target is stored in the Hugtak structure's `other` field.
+/// The target is stored in the Hugtak structure's other field.
 #[hugtak_core::structure]
 pub struct Link {}
