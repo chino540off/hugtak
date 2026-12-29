@@ -60,11 +60,10 @@ fn walk_directory(
                 .strip_prefix(root_path)
                 .expect("file must be inside traversal root")
                 .to_path_buf();
-            add_link(
-                &directory,
-                file_node(relative_path, metadata.len()),
-                context,
-            )?;
+            let node = file_node(relative_path, metadata.len(), || {
+                Ok(Arc::<str>::from(fs::read_to_string(&path)?))
+            })?;
+            add_link(&directory, node, context)?;
         }
     }
 

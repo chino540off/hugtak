@@ -8,7 +8,7 @@ use hugtak_core::{Context, NodeRef};
 
 use crate::errors::WalkError;
 use crate::model::Directory;
-use crate::utils::{add_link, file_node};
+use crate::utils::{add_link, file_node, source_content};
 
 /// Fetch a remote repository and build a filesystem graph for its selected tree.
 ///
@@ -59,7 +59,8 @@ fn walk_tree(
             }
             Some(ObjectType::Blob) if entry.filemode() != 0o120000 => {
                 let blob = repository.find_blob(entry.id())?;
-                add_link(&directory, file_node(path, blob.size() as u64), context)?;
+                let node = file_node(path, blob.size() as u64, || source_content(blob.content()))?;
+                add_link(&directory, node, context)?;
             }
             _ => {}
         }
