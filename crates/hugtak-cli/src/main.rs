@@ -62,10 +62,11 @@ fn run_parse(source: &str, revision: Option<&str>) -> Result<(), String> {
             .canonicalize()
             .map_err(|error| format!("cannot access '{}': {error}", path.display()))?;
         if canonical.is_dir() {
-            let root = hugtak_fs::walk(&canonical).map_err(|error| error.to_string())?;
+            let root = hugtak_fs::local::walk(&canonical).map_err(|error| error.to_string())?;
             collect_java_files(&root, &mut java_files)?;
         } else if canonical.is_file() {
-            let node = hugtak_fs::walk_file(&canonical).map_err(|error| error.to_string())?;
+            let node =
+                hugtak_fs::local::walk_file(&canonical).map_err(|error| error.to_string())?;
             if let Some(file) = node.as_any().downcast_ref::<JavaFile>() {
                 java_files.push((file.path.clone(), Arc::clone(&file.content)));
             }

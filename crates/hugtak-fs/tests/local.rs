@@ -2,7 +2,7 @@ use std::fs;
 use std::sync::Arc;
 
 use hugtak_core::{Node, RelationRef, Structure};
-use hugtak_fs::{walk, walk_file, Directory, File, JavaFile};
+use hugtak_fs::{Directory, File, JavaFile};
 
 fn link_target_path(link: Arc<dyn Structure>) -> std::path::PathBuf {
     let target = link.other().read().unwrap().clone();
@@ -26,7 +26,7 @@ fn walks_nested_directories_and_files() {
     fs::write(root.join("README.md"), "Hugtak").unwrap();
     fs::write(root.join("src/lib.rs"), "pub fn example() {}").unwrap();
 
-    let graph = walk(root).unwrap();
+    let graph = hugtak_fs::local::walk(root).unwrap();
     let root_node: &dyn Node = graph.as_ref();
     assert!(root_node.as_any().is::<Directory>());
     assert_eq!(graph.relations.read().unwrap().len(), 3);
@@ -57,7 +57,7 @@ fn represents_java_sources_without_parsing_them() {
     let source = "this is deliberately not valid Java";
     fs::write(temporary_directory.path().join("Sample.java"), source).unwrap();
 
-    let root = walk(temporary_directory.path()).unwrap();
+    let root = hugtak_fs::local::walk(temporary_directory.path()).unwrap();
     let relations = root.relations.read().unwrap();
     let java_file = relations.iter().find_map(|relation| match relation {
         RelationRef::Structure(link) => {
@@ -80,7 +80,7 @@ fn represents_other_regular_files_as_file_nodes() {
     let temporary_directory = tempfile::tempdir().unwrap();
     fs::write(temporary_directory.path().join("notes.txt"), "hello").unwrap();
 
-    let root = walk(temporary_directory.path()).unwrap();
+    let root = hugtak_fs::local::walk(temporary_directory.path()).unwrap();
     let relations = root.relations.read().unwrap();
     let file = relations.iter().find_map(|relation| match relation {
         RelationRef::Structure(link) => {
@@ -107,7 +107,7 @@ fn does_not_follow_symbolic_links() {
     std::os::windows::fs::symlink_dir(outside.path(), temporary_directory.path().join("linked"))
         .unwrap();
 
-    let root = walk(temporary_directory.path()).unwrap();
+    let root = hugtak_fs::local::walk(temporary_directory.path()).unwrap();
     assert!(root.relations.read().unwrap().is_empty());
 }
 
@@ -117,7 +117,7 @@ fn rejects_a_file_as_the_root() {
     let file = temporary_directory.path().join("not-a-directory");
     fs::write(&file, "content").unwrap();
 
-    let result = walk(file);
+    let result = hugtak_fs::local::walk(file);
     assert!(matches!(
         result,
         Err(hugtak_fs::WalkError::Io(ref error))
@@ -130,7 +130,7 @@ fn link_target_is_owned_by_the_hugtak_structure() {
     let temporary_directory = tempfile::tempdir().unwrap();
     fs::write(temporary_directory.path().join("owned.txt"), "content").unwrap();
 
-    let root = walk(temporary_directory.path()).unwrap();
+    let root = hugtak_fs::local::walk(temporary_directory.path()).unwrap();
     let link = match &root.relations.read().unwrap()[0] {
         RelationRef::Structure(link) => Arc::clone(&link),
         RelationRef::Behavior(_) => panic!("expected a filesystem link"),
@@ -146,7 +146,7 @@ fn walks_a_single_java_file_without_scanning_siblings() {
     fs::write(&source, "class Selected {}").unwrap();
     fs::write(temporary_directory.path().join("Broken.java"), [0xff, 0xfe]).unwrap();
 
-    let node = walk_file(&source).unwrap();
+    let node = hugtak_fs::local::walk_file(&source).unwrap();
     let java = node.as_any().downcast_ref::<JavaFile>().unwrap();
     assert_eq!(java.path, std::path::PathBuf::from("Selected.java"));
     assert_eq!(&*java.content, "class Selected {}");
@@ -155,7 +155,7 @@ fn walks_a_single_java_file_without_scanning_siblings() {
 #[test]
 fn rejects_a_directory_as_a_single_file_root() {
     let temporary_directory = tempfile::tempdir().unwrap();
-    let result = walk_file(temporary_directory.path());
+    let result = hugtak_fs::local::walk_file(temporary_directory.path());
     assert!(matches!(
         result,
         Err(hugtak_fs::WalkError::Io(ref error))
