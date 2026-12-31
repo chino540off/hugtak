@@ -199,13 +199,25 @@ impl Context {
         self.inner.unbound.clone()
     }
 
+    /// Whether `node` is this context's `Undefined` placeholder.
+    ///
+    /// The placeholder of another context is not this context's placeholder.
     pub fn is_undefined(&self, node: &dyn Node) -> bool {
-        node.as_any().is::<Undefined>()
+        same_object(node, Arc::as_ptr(&self.inner.undefined))
     }
 
+    /// Whether `structure` is this context's `Unbound` placeholder.
+    ///
+    /// The placeholder of another context is not this context's placeholder.
     pub fn is_unbound(&self, structure: &dyn Structure) -> bool {
-        structure.as_any().is::<Unbound>()
+        same_object(structure, Arc::as_ptr(&self.inner.unbound))
     }
+}
+
+/// Whether a trait object and a concrete pointer designate the same object.
+/// Only addresses are compared, never vtables.
+fn same_object<T: ?Sized, U>(object: &T, pointer: *const U) -> bool {
+    std::ptr::eq(object as *const T as *const (), pointer as *const ())
 }
 
 /// Serialize graph mutations so forward and reverse links are changed together.

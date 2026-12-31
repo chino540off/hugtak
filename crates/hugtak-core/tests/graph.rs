@@ -311,3 +311,18 @@ fn unbound_structure_keeps_its_behavior_clients_registered(context: Context) {
     let client = clients[0].upgrade().expect("behavior is alive");
     assert!(Arc::ptr_eq(&client, &behavior));
 }
+
+#[test]
+fn placeholder_checks_are_scoped_to_their_context() {
+    let first = Context::new();
+    let second = Context::new();
+
+    assert!(first.is_undefined(first.undefined().as_ref()));
+    assert!(first.is_unbound(first.unbound().as_ref()));
+    assert!(!first.is_undefined(second.undefined().as_ref()));
+    assert!(!first.is_unbound(second.unbound().as_ref()));
+
+    let clone = first.clone();
+    assert!(clone.is_undefined(first.undefined().as_ref()));
+    assert!(clone.is_unbound(first.unbound().as_ref()));
+}
