@@ -1,20 +1,56 @@
 //! Traversal of a local filesystem directory tree.
 
+use std::collections::HashMap;
 use std::fs;
-use std::path::Path;
-use std::sync::{Arc, RwLock};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
-use hugtak_core::{Context, NodeRef};
+use hugtak_core::NodeRef;
+use ignore::WalkBuilder;
 
 use crate::errors::WalkError;
 use crate::model::Directory;
 use crate::utils::{add_link, file_node};
 
-/// Recursively walk a local directory and return its root Hugtak node.
+/// Options controlling a local filesystem walk.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WalkOptions {
+    /// Skip entries excluded by `.gitignore`, `.ignore` and `.git/info/exclude`
+    /// files, including those found in parent directories of the root.
+    ///
+    /// `.gitignore` files are honoured even outside a Git repository. The
+    /// user's global Git excludes file is deliberately not read, so results do
+    /// not depend on the machine running the walk. Defaults to `true`.
+    pub respect_ignore_files: bool,
+}
+
+impl Default for WalkOptions {
+    fn default() -> Self {
+        Self {
+            respect_ignore_files: true,
+        }
+    }
+}
+
+/// Recursively walk a local directory and return its root Hugtak node, using
+/// the default [`WalkOptions`].
 ///
 /// Child nodes are kept alive by their corresponding Link structures.
-/// Symbolic links and special filesystem entries are ignored.
+/// Symbolic links, special filesystem entries and `.git` directories are
+/// ignored, as are entries excluded by ignore files.
 pub fn walk(root: impl AsRef<Path>) -> Result<Arc<Directory>, WalkError> {
+    walk_with_options(root, &WalkOptions::default())
+}
+
+/// Recursively walk a local directory with explicit [`WalkOptions`].
+///
+/// Symbolic links, special filesystem entries and `.git` directories are
+/// always ignored. Hidden files are included unless an ignore file excludes
+/// them.
+pub fn walk_with_options(
+    root: impl AsRef<Path>,
+    options: &WalkOptions,
+) -> Result<Arc<Directory>, WalkError> {
     let root_path = fs::canonicalize(root)?;
     if !fs::metadata(&root_path)?.is_dir() {
         return Err(std::io::Error::new(
@@ -24,8 +60,61 @@ pub fn walk(root: impl AsRef<Path>) -> Result<Arc<Directory>, WalkError> {
         .into());
     }
 
-    let context = Context::new();
-    walk_directory(&root_path, &root_path, &context)
+    let root_directory = Directory::new(PathBuf::new());
+    let mut directories: HashMap<PathBuf, Arc<Directory>> = HashMap::new();
+    directories.insert(root_path.clone(), Arc::clone(&root_directory));
+
+    let mut builder = WalkBuilder::new(&root_path);
+    builder
+        .standard_filters(options.respect_ignore_files)
+        .hidden(false)
+        .git_global(false)
+        .require_git(false)
+        .follow_links(false)
+        .sort_by_file_name(|left, right| left.cmp(right))
+        .filter_entry(|entry| entry.file_name() != ".git");
+
+    for entry in builder.build() {
+        let entry = match entry {
+            Ok(entry) => entry,
+            Err(error) => match error.into_io_error() {
+                Some(error) => return Err(error.into()),
+                // Errors without an I/O cause come from malformed ignore
+                // files; they must not abort the traversal.
+                None => continue,
+            },
+        };
+        if entry.depth() == 0 {
+            continue;
+        }
+        let Some(file_type) = entry.file_type() else {
+            continue;
+        };
+        let path = entry.path();
+        let Some(parent) = path.parent().and_then(|parent| directories.get(parent)) else {
+            continue;
+        };
+        let parent = Arc::clone(parent);
+        let relative_path = path
+            .strip_prefix(&root_path)
+            .expect("walked entries are inside the traversal root")
+            .to_path_buf();
+
+        if file_type.is_dir() {
+            let directory = Directory::new(relative_path);
+            let target: NodeRef = directory.clone();
+            add_link(&parent, target)?;
+            directories.insert(path.to_path_buf(), directory);
+        } else if file_type.is_file() {
+            let size = fs::metadata(path)?.len();
+            let node = file_node(relative_path, size, || {
+                Ok(Arc::<str>::from(fs::read_to_string(path)?))
+            })?;
+            add_link(&parent, node)?;
+        }
+    }
+
+    Ok(root_directory)
 }
 
 /// Build a filesystem node for one local regular file.
@@ -51,46 +140,4 @@ pub fn walk_file(file: impl AsRef<Path>) -> Result<NodeRef, WalkError> {
     file_node(relative_path, metadata.len(), || {
         Ok(Arc::<str>::from(fs::read_to_string(&path)?))
     })
-}
-
-fn walk_directory(
-    root_path: &Path,
-    directory_path: &Path,
-    context: &Context,
-) -> Result<Arc<Directory>, WalkError> {
-    let relative_path = directory_path
-        .strip_prefix(root_path)
-        .expect("directory must be inside traversal root")
-        .to_path_buf();
-    let directory = Arc::new(Directory {
-        path: relative_path,
-        relations: RwLock::new(Vec::new()),
-        clients: RwLock::new(Vec::new()),
-    });
-
-    let mut entries = fs::read_dir(directory_path)?.collect::<Result<Vec<_>, _>>()?;
-    entries.sort_by_key(|entry| entry.file_name());
-
-    for entry in entries {
-        let file_type = entry.file_type()?;
-        let path = entry.path();
-
-        if file_type.is_dir() {
-            let child = walk_directory(root_path, &path, context)?;
-            let target: NodeRef = child;
-            add_link(&directory, target, context)?;
-        } else if file_type.is_file() {
-            let metadata = entry.metadata()?;
-            let relative_path = path
-                .strip_prefix(root_path)
-                .expect("file must be inside traversal root")
-                .to_path_buf();
-            let node = file_node(relative_path, metadata.len(), || {
-                Ok(Arc::<str>::from(fs::read_to_string(&path)?))
-            })?;
-            add_link(&directory, node, context)?;
-        }
-    }
-
-    Ok(directory)
 }

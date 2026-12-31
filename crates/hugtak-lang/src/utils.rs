@@ -41,13 +41,21 @@ impl fmt::Display for LanguageError {
                 write!(f, "unsupported language '{language}' (available: java)")
             }
             Self::CannotInferLanguage => {
-                write!(f, "cannot infer language from standard input; pass --lang")
+                write!(
+                    f,
+                    "cannot infer the language without a file name; specify it explicitly"
+                )
             }
             Self::UnsupportedExtension(extension) => write!(
                 f,
-                "cannot infer a supported language from '.{extension}'; pass --lang"
+                "cannot infer a supported language from '.{extension}'; specify it explicitly"
             ),
-            Self::MissingExtension => write!(f, "input file has no extension; pass --lang"),
+            Self::MissingExtension => {
+                write!(
+                    f,
+                    "input file has no extension; specify the language explicitly"
+                )
+            }
         }
     }
 }

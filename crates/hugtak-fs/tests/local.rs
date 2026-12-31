@@ -29,10 +29,10 @@ fn walks_nested_directories_and_files() {
     let graph = hugtak_fs::local::walk(root).unwrap();
     let root_node: &dyn Node = graph.as_ref();
     assert!(root_node.as_any().is::<Directory>());
-    assert_eq!(graph.relations.read().unwrap().len(), 3);
+    assert_eq!(graph.relations().read().unwrap().len(), 3);
 
     let source_directory = graph
-        .relations
+        .relations()
         .read()
         .unwrap()
         .iter()
@@ -48,7 +48,7 @@ fn walks_nested_directories_and_files() {
         .downcast_ref::<Directory>()
         .unwrap();
     assert_eq!(source_directory.path, std::path::PathBuf::from("src"));
-    assert_eq!(source_directory.relations.read().unwrap().len(), 1);
+    assert_eq!(source_directory.relations().read().unwrap().len(), 1);
 }
 
 #[test]
@@ -58,7 +58,7 @@ fn represents_java_sources_without_parsing_them() {
     fs::write(temporary_directory.path().join("Sample.java"), source).unwrap();
 
     let root = hugtak_fs::local::walk(temporary_directory.path()).unwrap();
-    let relations = root.relations.read().unwrap();
+    let relations = root.relations().read().unwrap();
     let java_file = relations.iter().find_map(|relation| match relation {
         RelationRef::Structure(link) => {
             let target = link.other().read().unwrap().clone();
@@ -81,7 +81,7 @@ fn represents_other_regular_files_as_file_nodes() {
     fs::write(temporary_directory.path().join("notes.txt"), "hello").unwrap();
 
     let root = hugtak_fs::local::walk(temporary_directory.path()).unwrap();
-    let relations = root.relations.read().unwrap();
+    let relations = root.relations().read().unwrap();
     let file = relations.iter().find_map(|relation| match relation {
         RelationRef::Structure(link) => {
             let target = link.other().read().unwrap().clone();
@@ -108,7 +108,7 @@ fn does_not_follow_symbolic_links() {
         .unwrap();
 
     let root = hugtak_fs::local::walk(temporary_directory.path()).unwrap();
-    assert!(root.relations.read().unwrap().is_empty());
+    assert!(root.relations().read().unwrap().is_empty());
 }
 
 #[test]
@@ -131,7 +131,7 @@ fn link_target_is_owned_by_the_hugtak_structure() {
     fs::write(temporary_directory.path().join("owned.txt"), "content").unwrap();
 
     let root = hugtak_fs::local::walk(temporary_directory.path()).unwrap();
-    let link = match &root.relations.read().unwrap()[0] {
+    let link = match &root.relations().read().unwrap()[0] {
         RelationRef::Structure(link) => Arc::clone(&link),
         RelationRef::Behavior(_) => panic!("expected a filesystem link"),
     };
@@ -161,4 +161,105 @@ fn rejects_a_directory_as_a_single_file_root() {
         Err(hugtak_fs::WalkError::Io(ref error))
             if error.kind() == std::io::ErrorKind::InvalidInput
     ));
+}
+
+fn child_paths(directory: &Directory) -> Vec<std::path::PathBuf> {
+    directory
+        .relations()
+        .read()
+        .unwrap()
+        .iter()
+        .filter_map(|relation| match relation {
+            RelationRef::Structure(link) => Some(link_target_path(Arc::clone(link))),
+            RelationRef::Behavior(_) => None,
+        })
+        .collect()
+}
+
+#[test]
+fn respects_gitignore_files_by_default() {
+    let temporary_directory = tempfile::tempdir().unwrap();
+    let root = temporary_directory.path();
+    fs::write(root.join(".gitignore"), "target/\n*.log\n").unwrap();
+    fs::create_dir(root.join("target")).unwrap();
+    fs::write(root.join("target/Generated.java"), "class Generated {}").unwrap();
+    fs::write(root.join("debug.log"), "noise").unwrap();
+    fs::write(root.join("Main.java"), "class Main {}").unwrap();
+
+    let graph = hugtak_fs::local::walk(root).unwrap();
+
+    assert_eq!(
+        child_paths(&graph),
+        vec![
+            std::path::PathBuf::from(".gitignore"),
+            std::path::PathBuf::from("Main.java"),
+        ]
+    );
+}
+
+#[test]
+fn respects_nested_gitignore_files() {
+    let temporary_directory = tempfile::tempdir().unwrap();
+    let root = temporary_directory.path();
+    fs::create_dir(root.join("module")).unwrap();
+    fs::write(root.join("module/.gitignore"), "build/\n").unwrap();
+    fs::create_dir(root.join("module/build")).unwrap();
+    fs::write(root.join("module/build/Out.java"), "class Out {}").unwrap();
+    fs::write(root.join("module/Kept.java"), "class Kept {}").unwrap();
+
+    let graph = hugtak_fs::local::walk(root).unwrap();
+    let module = graph.relations().read().unwrap()[0].clone();
+    let RelationRef::Structure(module) = module else {
+        panic!("expected a directory link");
+    };
+    let module = module.other().read().unwrap().clone();
+    let module = module.as_any().downcast_ref::<Directory>().unwrap();
+
+    assert_eq!(
+        child_paths(module),
+        vec![
+            std::path::PathBuf::from("module/.gitignore"),
+            std::path::PathBuf::from("module/Kept.java"),
+        ]
+    );
+}
+
+#[test]
+fn can_disable_ignore_files() {
+    let temporary_directory = tempfile::tempdir().unwrap();
+    let root = temporary_directory.path();
+    fs::write(root.join(".gitignore"), "*.log\n").unwrap();
+    fs::write(root.join("debug.log"), "noise").unwrap();
+
+    let options = hugtak_fs::WalkOptions {
+        respect_ignore_files: false,
+    };
+    let graph = hugtak_fs::local::walk_with_options(root, &options).unwrap();
+
+    assert_eq!(
+        child_paths(&graph),
+        vec![
+            std::path::PathBuf::from(".gitignore"),
+            std::path::PathBuf::from("debug.log"),
+        ]
+    );
+}
+
+#[test]
+fn always_skips_git_metadata() {
+    let temporary_directory = tempfile::tempdir().unwrap();
+    let root = temporary_directory.path();
+    fs::create_dir(root.join(".git")).unwrap();
+    fs::write(root.join(".git/HEAD"), "ref: refs/heads/main\n").unwrap();
+    fs::write(root.join("Main.java"), "class Main {}").unwrap();
+
+    let options = hugtak_fs::WalkOptions {
+        respect_ignore_files: false,
+    };
+    let graph = hugtak_fs::local::walk_with_options(root, &options).unwrap();
+
+    assert_eq!(
+        child_paths(&graph),
+        vec![std::path::PathBuf::from("Main.java")]
+    );
 }

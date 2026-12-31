@@ -97,3 +97,37 @@ fn parse_rejects_revision_for_local_sources() {
         .unwrap()
         .contains("--revision can only be used"));
 }
+
+#[test]
+fn parse_skips_gitignored_files_unless_no_ignore_is_given() {
+    let root = std::env::temp_dir().join(format!("hugtak-cli-ignore-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(root.join("generated")).unwrap();
+    std::fs::write(root.join(".gitignore"), "generated/\n").unwrap();
+    std::fs::write(root.join("Main.java"), "class Main {}").unwrap();
+    std::fs::write(root.join("generated/Stub.java"), "class Stub {}").unwrap();
+
+    let default_output = cli()
+        .arg("parse")
+        .arg(&root)
+        .output()
+        .expect("CLI should start");
+    let no_ignore_output = cli()
+        .arg("parse")
+        .arg(&root)
+        .arg("--no-ignore")
+        .output()
+        .expect("CLI should start");
+    let _ = std::fs::remove_dir_all(&root);
+
+    assert!(default_output.status.success());
+    let stdout = String::from_utf8(default_output.stdout).unwrap();
+    assert!(stdout.contains("Class Main"));
+    assert!(!stdout.contains("Class Stub"));
+    assert!(stdout.contains("Parsed 1/1 source file(s)."));
+
+    assert!(no_ignore_output.status.success());
+    let stdout = String::from_utf8(no_ignore_output.stdout).unwrap();
+    assert!(stdout.contains("Class Stub"));
+    assert!(stdout.contains("Parsed 2/2 source file(s)."));
+}
