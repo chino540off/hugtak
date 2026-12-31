@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use hugtak_core::{attach_structure, set_structure_other, Context, NodeRef, StructureRef};
+use hugtak_core::{attach_structure, NodeRef, StructureRef};
 
 use crate::errors::WalkError;
 use crate::model::{Directory, File, JavaFile, Link};
@@ -36,14 +36,9 @@ pub(crate) fn source_content(bytes: &[u8]) -> Result<Arc<str>, WalkError> {
 }
 
 /// Attach a link from a directory to a strongly-owned child node.
-pub(crate) fn add_link(
-    parent: &Arc<Directory>,
-    target: NodeRef,
-    context: &Context,
-) -> Result<(), WalkError> {
-    let link: StructureRef = Link::new(context)?;
+pub(crate) fn add_link(parent: &Arc<Directory>, target: NodeRef) -> Result<(), WalkError> {
+    let link: StructureRef = Link::new_with_other(&target)?;
     let parent_ref: NodeRef = parent.clone();
     attach_structure(&parent_ref, &link)?;
-    set_structure_other(&link, &target)?;
     Ok(())
 }

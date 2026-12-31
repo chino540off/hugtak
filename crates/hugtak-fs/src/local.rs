@@ -5,7 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use hugtak_core::{Context, NodeRef};
+use hugtak_core::NodeRef;
 use ignore::WalkBuilder;
 
 use crate::errors::WalkError;
@@ -60,7 +60,6 @@ pub fn walk_with_options(
         .into());
     }
 
-    let context = Context::new();
     let root_directory = Directory::new(PathBuf::new());
     let mut directories: HashMap<PathBuf, Arc<Directory>> = HashMap::new();
     directories.insert(root_path.clone(), Arc::clone(&root_directory));
@@ -104,14 +103,14 @@ pub fn walk_with_options(
         if file_type.is_dir() {
             let directory = Directory::new(relative_path);
             let target: NodeRef = directory.clone();
-            add_link(&parent, target, &context)?;
+            add_link(&parent, target)?;
             directories.insert(path.to_path_buf(), directory);
         } else if file_type.is_file() {
             let size = fs::metadata(path)?.len();
             let node = file_node(relative_path, size, || {
                 Ok(Arc::<str>::from(fs::read_to_string(path)?))
             })?;
-            add_link(&parent, node, &context)?;
+            add_link(&parent, node)?;
         }
     }
 

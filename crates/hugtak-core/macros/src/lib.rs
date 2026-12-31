@@ -15,6 +15,9 @@ use syn::{parse_macro_input, Fields, Ident, ItemStruct, Meta, Token, Type};
 /// Name of the context parameter of generated structure and behavior constructors.
 const CONTEXT_PARAMETER: &str = "hugtak_context";
 
+/// Name of the target parameter of generated `new_with_other` constructors.
+const OTHER_PARAMETER: &str = "hugtak_other";
+
 #[derive(Clone, Copy)]
 enum Kind {
     Node,
@@ -104,7 +107,8 @@ fn expand(kind: Kind, options: Options, mut item: ItemStruct) -> syn::Result<Tok
     for field in &named.named {
         let ident = field.ident.clone().expect("named fields have identifiers");
         let reserved = injected.iter().any(|(name, _)| ident == name)
-            || (!matches!(kind, Kind::Node) && ident == CONTEXT_PARAMETER);
+            || (!matches!(kind, Kind::Node)
+                && (ident == CONTEXT_PARAMETER || ident == OTHER_PARAMETER));
         if reserved {
             return Err(syn::Error::new_spanned(
                 &ident,
@@ -172,6 +176,7 @@ fn expand(kind: Kind, options: Options, mut item: ItemStruct) -> syn::Result<Tok
 
     let constructor = if options.constructor {
         let context = Ident::new(CONTEXT_PARAMETER, proc_macro2::Span::call_site());
+        let other = Ident::new(OTHER_PARAMETER, proc_macro2::Span::call_site());
         match kind {
             Kind::Node => quote! {
                 #[allow(dead_code)]
@@ -189,51 +194,73 @@ fn expand(kind: Kind, options: Options, mut item: ItemStruct) -> syn::Result<Tok
             Kind::Structure => quote! {
                 #[allow(dead_code)]
                 impl #impl_generics #name #ty_generics #where_clause {
-                    /// Creates a detached structure targeting the context's `Undefined` node.
+                    /// Creates a detached structure targeting `hugtak_other`.
                     ///
-                    /// The structure is registered in `Undefined`'s clients, so the
+                    /// The structure is registered in the target's clients, so the
                     /// `other`/`clients` invariant holds from the start. Use
-                    /// `hugtak_core::set_structure_other` to retarget it and
-                    /// `hugtak_core::attach_structure` (or a sibling) to give it a parent.
-                    #vis fn new(
-                        #context: &::hugtak_core::Context,
+                    /// `hugtak_core::attach_structure` (or a sibling) to give it a
+                    /// parent and `hugtak_core::set_structure_other` to retarget it.
+                    #vis fn new_with_other(
+                        #other: &::hugtak_core::NodeRef,
                         #(#field_names: #field_types),*
                     ) -> ::std::result::Result<::std::sync::Arc<Self>, ::hugtak_core::GraphError> {
                         let __hugtak_this = ::std::sync::Arc::new(Self {
                             #(#field_names,)*
                             parent: ::std::default::Default::default(),
                             children: ::std::default::Default::default(),
-                            other: ::std::sync::RwLock::new(#context.undefined()),
+                            other: ::std::sync::RwLock::new(::std::sync::Arc::clone(#other)),
                             clients: ::std::default::Default::default(),
                         });
                         let __hugtak_ref: ::hugtak_core::StructureRef = __hugtak_this.clone();
-                        ::hugtak_core::set_structure_other(&__hugtak_ref, &#context.undefined())?;
+                        ::hugtak_core::__private::register_new_structure(&__hugtak_ref)?;
                         ::std::result::Result::Ok(__hugtak_this)
+                    }
+
+                    /// Creates a detached structure targeting the context's `Undefined` node.
+                    ///
+                    /// Equivalent to `new_with_other(&context.undefined(), ...)`; prefer
+                    /// `new_with_other` when the target is already known.
+                    #vis fn new(
+                        #context: &::hugtak_core::Context,
+                        #(#field_names: #field_types),*
+                    ) -> ::std::result::Result<::std::sync::Arc<Self>, ::hugtak_core::GraphError> {
+                        Self::new_with_other(&#context.undefined(), #(#field_names),*)
                     }
                 }
             },
             Kind::Behavior => quote! {
                 #[allow(dead_code)]
                 impl #impl_generics #name #ty_generics #where_clause {
-                    /// Creates a detached behavior targeting the context's `Unbound` structure.
+                    /// Creates a detached behavior targeting `hugtak_other`.
                     ///
-                    /// The behavior is registered in `Unbound`'s clients, so the
+                    /// The behavior is registered in the target's clients, so the
                     /// `other`/`clients` invariant holds from the start. Use
-                    /// `hugtak_core::set_behavior_other` to retarget it and
-                    /// `hugtak_core::attach_behavior` (or a sibling) to give it a parent.
-                    #vis fn new(
-                        #context: &::hugtak_core::Context,
+                    /// `hugtak_core::attach_behavior` (or a sibling) to give it a
+                    /// parent and `hugtak_core::set_behavior_other` to retarget it.
+                    #vis fn new_with_other(
+                        #other: &::hugtak_core::StructureRef,
                         #(#field_names: #field_types),*
                     ) -> ::std::result::Result<::std::sync::Arc<Self>, ::hugtak_core::GraphError> {
                         let __hugtak_this = ::std::sync::Arc::new(Self {
                             #(#field_names,)*
                             parent: ::std::default::Default::default(),
                             children: ::std::default::Default::default(),
-                            other: ::std::sync::RwLock::new(#context.unbound()),
+                            other: ::std::sync::RwLock::new(::std::sync::Arc::clone(#other)),
                         });
                         let __hugtak_ref: ::hugtak_core::BehaviorRef = __hugtak_this.clone();
-                        ::hugtak_core::set_behavior_other(&__hugtak_ref, &#context.unbound())?;
+                        ::hugtak_core::__private::register_new_behavior(&__hugtak_ref)?;
                         ::std::result::Result::Ok(__hugtak_this)
+                    }
+
+                    /// Creates a detached behavior targeting the context's `Unbound` structure.
+                    ///
+                    /// Equivalent to `new_with_other(&context.unbound(), ...)`; prefer
+                    /// `new_with_other` when the target is already known.
+                    #vis fn new(
+                        #context: &::hugtak_core::Context,
+                        #(#field_names: #field_types),*
+                    ) -> ::std::result::Result<::std::sync::Arc<Self>, ::hugtak_core::GraphError> {
+                        Self::new_with_other(&#context.unbound(), #(#field_names),*)
                     }
                 }
             },
@@ -267,20 +294,26 @@ pub fn node(attr: TokenStream, input: TokenStream) -> TokenStream {
 }
 
 /// Implements `Structure`, injects its private parent, children, target and
-/// reverse-client fields, and generates
-/// `fn new(&Context, <fields>) -> Result<Arc<Self>, GraphError>`.
+/// reverse-client fields, and generates two constructors:
 ///
-/// Pass `no_constructor` (`#[structure(no_constructor)]`) to skip the constructor.
+/// - `fn new_with_other(&NodeRef, <fields>) -> Result<Arc<Self>, GraphError>`
+/// - `fn new(&Context, <fields>) -> Result<Arc<Self>, GraphError>`, targeting
+///   `Undefined`.
+///
+/// Pass `no_constructor` (`#[structure(no_constructor)]`) to skip both.
 #[proc_macro_attribute]
 pub fn structure(attr: TokenStream, input: TokenStream) -> TokenStream {
     run(Kind::Structure, attr, input)
 }
 
 /// Implements `Behavior`, injects its private parent, children and target
-/// fields, and generates
-/// `fn new(&Context, <fields>) -> Result<Arc<Self>, GraphError>`.
+/// fields, and generates two constructors:
 ///
-/// Pass `no_constructor` (`#[behavior(no_constructor)]`) to skip the constructor.
+/// - `fn new_with_other(&StructureRef, <fields>) -> Result<Arc<Self>, GraphError>`
+/// - `fn new(&Context, <fields>) -> Result<Arc<Self>, GraphError>`, targeting
+///   `Unbound`.
+///
+/// Pass `no_constructor` (`#[behavior(no_constructor)]`) to skip both.
 #[proc_macro_attribute]
 pub fn behavior(attr: TokenStream, input: TokenStream) -> TokenStream {
     run(Kind::Behavior, attr, input)

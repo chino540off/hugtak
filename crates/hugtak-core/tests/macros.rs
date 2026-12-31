@@ -124,3 +124,48 @@ fn no_constructor_leaves_new_to_the_user() {
     let node = Manual::new(7);
     assert_eq!(node.value, 7);
 }
+
+#[test]
+fn structure_new_with_other_targets_the_given_node_directly() {
+    let context = Context::new();
+    let target: NodeRef = Labelled::new("target");
+    let edge: StructureRef = Edge::new_with_other(&target, 2_u8).unwrap();
+
+    let actual = edge.other().read().unwrap().clone();
+    assert!(Arc::ptr_eq(&actual, &target));
+    assert!(edge.parent().read().unwrap().is_none());
+
+    let clients = target.clients().read().unwrap();
+    assert_eq!(clients.len(), 1);
+    assert!(Arc::ptr_eq(&clients[0].upgrade().unwrap(), &edge));
+
+    // `Undefined` is never involved: its only client is the context's `Unbound`.
+    assert_eq!(context.undefined().clients().read().unwrap().len(), 1);
+}
+
+#[test]
+fn behavior_new_with_other_targets_the_given_structure_directly() {
+    let context = Context::new();
+    let structure: StructureRef = Edge::new(&context, 3_u8).unwrap();
+    let call: BehaviorRef = Call::new_with_other(&structure, "jump".to_owned()).unwrap();
+
+    let actual = call.other().read().unwrap().clone();
+    assert!(Arc::ptr_eq(&actual, &structure));
+
+    let clients = structure.clients().read().unwrap();
+    assert_eq!(clients.len(), 1);
+    assert!(Arc::ptr_eq(&clients[0].upgrade().unwrap(), &call));
+    assert!(context.unbound().clients().read().unwrap().is_empty());
+}
+
+#[test]
+fn new_with_other_accepts_a_placeholder_target() {
+    let context = Context::new();
+    let undefined = context.undefined();
+    let edge: StructureRef = Edge::new_with_other(&undefined, 4_u8).unwrap();
+
+    let actual = edge.other().read().unwrap().clone();
+    assert!(context.is_undefined(actual.as_ref()));
+    // `Unbound` plus the new edge.
+    assert_eq!(undefined.clients().read().unwrap().len(), 2);
+}

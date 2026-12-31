@@ -72,31 +72,38 @@ pub struct Driving {
 ```
 
 The attribute macros inject the graph fields, implement `Visitable` and the
-relevant trait, and generate a `new` constructor:
+relevant trait, and generate constructors:
 
 | Attribute | Constructor | Initial target |
 | --- | --- | --- |
 | `#[node]` | `fn new(<fields>) -> Arc<Self>` | — |
+| `#[structure]` | `fn new_with_other(&NodeRef, <fields>) -> Result<Arc<Self>, GraphError>` | the given node |
 | `#[structure]` | `fn new(&Context, <fields>) -> Result<Arc<Self>, GraphError>` | `Undefined` |
+| `#[behavior]` | `fn new_with_other(&StructureRef, <fields>) -> Result<Arc<Self>, GraphError>` | the given structure |
 | `#[behavior]` | `fn new(&Context, <fields>) -> Result<Arc<Self>, GraphError>` | `Unbound` |
 
-Structure and behavior constructors register the new relation in its
-placeholder's `clients`, so the `other`/`clients` invariant holds from creation.
+Structure and behavior constructors register the new relation in its target's
+`clients`, so the `other`/`clients` invariant holds from creation. Prefer
+`new_with_other` when the target is known: it skips the placeholder entirely.
 
 ```rust
 let context = Context::new();
 let person: NodeRef = Person::new("Ada".into());
-let car: StructureRef = Car::new(&context, "Analytical Engine Motors".into())?;
+let car_type: NodeRef = CarType::new("Car".into());
+let car: StructureRef = Car::new_with_other(&car_type, "Analytical Engine Motors".into())?;
 attach_structure(&person, &car)?;
-set_structure_other(&car, &car_type)?;
+
+// Target not known yet: start on the `Unbound` placeholder, retarget later.
+let driving: BehaviorRef = Driving::new(&context, 88.0)?;
+set_behavior_other(&driving, &car)?;
 ```
 
 The injected graph fields are private: outside the defining module, use the
 trait accessors (`relations()`, `other()`, ...) to read them and the core
 functions to change them. Named-field structs, unit structs and generic structs
 are supported; tuple structs are rejected. Declaring a field the macro injects
-(for example `parent`), or a field named `hugtak_context` on a structure or
-behavior, is a compile error. Use `#[node(no_constructor)]` (or the
+(for example `parent`), or a field named `hugtak_context` or `hugtak_other` on a
+structure or behavior, is a compile error. Use `#[node(no_constructor)]` (or the
 `structure`/`behavior` equivalent) to write `new` yourself.
 
 ## Visitor API

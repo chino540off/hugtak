@@ -439,6 +439,56 @@ pub fn register_behavior_client(target: &StructureRef, client: &BehaviorRef) {
     let _ = set_behavior_other(client, target);
 }
 
+/// Support code for the attribute macros. Not part of the public API.
+#[doc(hidden)]
+pub mod __private {
+    use std::sync::Arc;
+
+    use crate::{BehaviorRef, GraphError, StructureRef};
+
+    /// Registers a freshly created structure in its target's clients.
+    ///
+    /// Only for generated constructors: the structure must be new, hence not
+    /// registered anywhere yet, which makes the duplicate scan unnecessary.
+    pub fn register_new_structure(client: &StructureRef) -> Result<(), GraphError> {
+        let _guard = crate::mutation_lock()
+            .lock()
+            .map_err(|_| GraphError::LockPoisoned)?;
+        let target = client
+            .other()
+            .read()
+            .map_err(|_| GraphError::LockPoisoned)?
+            .clone();
+        target
+            .clients()
+            .write()
+            .map_err(|_| GraphError::LockPoisoned)?
+            .push(Arc::downgrade(client));
+        Ok(())
+    }
+
+    /// Registers a freshly created behavior in its target's clients.
+    ///
+    /// Only for generated constructors: the behavior must be new, hence not
+    /// registered anywhere yet, which makes the duplicate scan unnecessary.
+    pub fn register_new_behavior(client: &BehaviorRef) -> Result<(), GraphError> {
+        let _guard = crate::mutation_lock()
+            .lock()
+            .map_err(|_| GraphError::LockPoisoned)?;
+        let target = client
+            .other()
+            .read()
+            .map_err(|_| GraphError::LockPoisoned)?
+            .clone();
+        target
+            .clients()
+            .write()
+            .map_err(|_| GraphError::LockPoisoned)?
+            .push(Arc::downgrade(client));
+        Ok(())
+    }
+}
+
 /// Remove dead weak client entries.
 pub fn prune_clients<T: ?Sized>(clients: &RwLock<Vec<Weak<T>>>) {
     clients

@@ -7,8 +7,8 @@
 #![allow(dead_code)]
 
 use hugtak_core::{
-    attach_behavior, attach_structure, behavior, node, set_behavior_other, set_structure_other,
-    structure, BehaviorRef, Context, GraphError, NodeRef, StructureRef,
+    attach_behavior, attach_structure, behavior, node, structure, BehaviorRef, GraphError, NodeRef,
+    StructureRef,
 };
 
 #[node]
@@ -36,21 +36,18 @@ fn poisoned<T>(_: T) -> GraphError {
 }
 
 fn main() -> Result<(), GraphError> {
-    let context = Context::new();
-
     // The macros inject the graph fields and generate these constructors.
     let person: NodeRef = Person::new("Ada".into());
     let car_type: NodeRef = CarType::new("Car".into());
 
-    // A new structure targets `Undefined` until it is retargeted.
-    let car: StructureRef = Car::new(&context, "Analytical Engine Motors".into())?;
+    // When the target is known, create the relation pointing at it directly.
+    let car: StructureRef = Car::new_with_other(&car_type, "Analytical Engine Motors".into())?;
     attach_structure(&person, &car)?;
-    set_structure_other(&car, &car_type)?;
 
-    // A new behavior targets `Unbound` until it is retargeted.
-    let driving: BehaviorRef = Driving::new(&context, 88.0)?;
+    // Otherwise `new` targets the context's placeholder (`Unbound` for a
+    // behavior, `Undefined` for a structure) until it is retargeted.
+    let driving: BehaviorRef = Driving::new_with_other(&car, 88.0)?;
     attach_behavior(&person, &driving)?;
-    set_behavior_other(&driving, &car)?;
 
     let relations = person.relations().read().map_err(poisoned)?.len();
     let car_type_clients = car_type.clients().read().map_err(poisoned)?.len();

@@ -1,8 +1,6 @@
 //! Build the initial Hugtak graph from a parsed Java compilation unit.
 
-use hugtak_core::{
-    attach_structure, set_structure_other, Context, GraphError, NodeRef, StructureRef,
-};
+use hugtak_core::{attach_structure, Context, GraphError, NodeRef, StructureRef};
 
 use crate::java::{ClassMember, CompilationUnit, InterfaceMember, TypeDeclaration};
 use crate::model::{Attribute, Class, Encapsulate, Function, Global, Namespace};
@@ -19,7 +17,7 @@ pub fn build(unit: &CompilationUnit, context: &Context) -> Result<NodeRef, Graph
     let package = unit.package.as_ref().map(|package| package.name.as_str());
     let package_node = package
         .filter(|name| !name.is_empty())
-        .map(|name| build_package(&root, name, context))
+        .map(|name| build_package(&root, name))
         .transpose()?
         .unwrap_or_else(|| root.clone());
 
@@ -30,19 +28,18 @@ pub fn build(unit: &CompilationUnit, context: &Context) -> Result<NodeRef, Graph
     Ok(root)
 }
 
-fn build_package(root: &NodeRef, package: &str, context: &Context) -> Result<NodeRef, GraphError> {
+fn build_package(root: &NodeRef, package: &str) -> Result<NodeRef, GraphError> {
     let mut parent = root.clone();
     for segment in package.split('.').filter(|part| !part.is_empty()) {
         let namespace: NodeRef = Namespace::new(segment.to_owned());
-        encapsulate(&parent, &namespace, context)?;
+        encapsulate(&parent, &namespace)?;
         parent = namespace;
     }
     Ok(parent)
 }
 
-fn encapsulate(parent: &NodeRef, child: &NodeRef, context: &Context) -> Result<(), GraphError> {
-    let relation: StructureRef = Encapsulate::new(context)?;
-    set_structure_other(&relation, child)?;
+fn encapsulate(parent: &NodeRef, child: &NodeRef) -> Result<(), GraphError> {
+    let relation: StructureRef = Encapsulate::new_with_other(child)?;
     attach_structure(parent, &relation)
 }
 
@@ -72,7 +69,7 @@ fn build_type(
     context: &Context,
 ) -> Result<(), GraphError> {
     let class: NodeRef = Class::new(declaration.name().to_owned());
-    encapsulate(parent, &class, context)?;
+    encapsulate(parent, &class)?;
 
     match declaration {
         TypeDeclaration::Class(value) => {

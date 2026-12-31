@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use git2::build::RepoBuilder;
 use git2::{FetchOptions, ObjectType, Repository, Tree};
-use hugtak_core::{Context, NodeRef};
+use hugtak_core::NodeRef;
 
 use crate::errors::WalkError;
 use crate::model::Directory;
@@ -41,8 +41,7 @@ pub fn walk(remote: &str, revision: Option<&str>) -> Result<Arc<Directory>, Walk
     };
     let tree = commit.tree()?;
 
-    let context = Context::new();
-    walk_tree(&repository, &tree, Path::new(""), &context)
+    walk_tree(&repository, &tree, Path::new(""))
 }
 
 /// Resolve `revision` directly, then as a remote-tracking branch of `origin`.
@@ -75,7 +74,6 @@ fn walk_tree(
     repository: &Repository,
     tree: &Tree<'_>,
     directory_path: &Path,
-    context: &Context,
 ) -> Result<Arc<Directory>, WalkError> {
     let directory = Directory::new(directory_path.to_path_buf());
 
@@ -91,14 +89,14 @@ fn walk_tree(
         match entry.kind() {
             Some(ObjectType::Tree) => {
                 let child_tree = repository.find_tree(entry.id())?;
-                let child = walk_tree(repository, &child_tree, &path, context)?;
+                let child = walk_tree(repository, &child_tree, &path)?;
                 let target: NodeRef = child;
-                add_link(&directory, target, context)?;
+                add_link(&directory, target)?;
             }
             Some(ObjectType::Blob) if entry.filemode() != 0o120000 => {
                 let blob = repository.find_blob(entry.id())?;
                 let node = file_node(path, blob.size() as u64, || source_content(blob.content()))?;
-                add_link(&directory, node, context)?;
+                add_link(&directory, node)?;
             }
             _ => {}
         }
