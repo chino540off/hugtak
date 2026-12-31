@@ -11,6 +11,7 @@ git = ["dep:git2"]
 [dependencies]
 git2 = { version = "0.20", optional = true }
 hugtak-core.workspace = true
+ignore = "0.4"
 tempfile = "3"
 
 [dev-dependencies]

@@ -8,4 +8,5 @@ pub mod model;
 mod utils;
 
 pub use errors::WalkError;
+pub use local::WalkOptions;
 pub use model::{Directory, File, JavaFile, Link};

@@ -25,6 +25,10 @@ enum Command {
         /// Git revision (commit, branch, or tag); only valid for Git URLs.
         #[arg(long)]
         revision: Option<String>,
+
+        /// Also parse files excluded by .gitignore / .ignore files (local directories only).
+        #[arg(long)]
+        no_ignore: bool,
     },
 }
 
@@ -41,11 +45,15 @@ fn main() -> ExitCode {
 
 fn run(cli: Cli) -> Result<(), String> {
     match cli.command {
-        Command::Parse { source, revision } => run_parse(&source, revision.as_deref()),
+        Command::Parse {
+            source,
+            revision,
+            no_ignore,
+        } => run_parse(&source, revision.as_deref(), no_ignore),
     }
 }
 
-fn run_parse(source: &str, revision: Option<&str>) -> Result<(), String> {
+fn run_parse(source: &str, revision: Option<&str>, no_ignore: bool) -> Result<(), String> {
     let mut java_files = Vec::new();
 
     if is_git_remote(source) {
@@ -62,7 +70,11 @@ fn run_parse(source: &str, revision: Option<&str>) -> Result<(), String> {
             .canonicalize()
             .map_err(|error| format!("cannot access '{}': {error}", path.display()))?;
         if canonical.is_dir() {
-            let root = hugtak_fs::local::walk(&canonical).map_err(|error| error.to_string())?;
+            let options = hugtak_fs::WalkOptions {
+                respect_ignore_files: !no_ignore,
+            };
+            let root = hugtak_fs::local::walk_with_options(&canonical, &options)
+                .map_err(|error| error.to_string())?;
             collect_java_files(&root, &mut java_files)?;
         } else if canonical.is_file() {
             let node =

@@ -190,6 +190,7 @@ argument is needed. A Git revision may be selected with `--revision`:
 
 ```sh
 cargo run -p hugtak-cli -- parse ./src
+cargo run -p hugtak-cli -- parse ./src --no-ignore
 cargo run -p hugtak-cli -- parse ./src/Main.java
 cargo run -p hugtak-cli -- parse https://github.com/example/project.git
 cargo run -p hugtak-cli -- parse https://github.com/example/project.git --revision v1.2.0
@@ -198,6 +199,11 @@ cargo run -p hugtak-cli -- parse https://github.com/example/project.git --revisi
 For a single file, the filesystem layer builds only that file node rather than
 walking its parent directory and filtering sibling entries. For a directory or
 Git repository, the command traverses the corresponding filesystem model.
+
+Local directory walks skip `.git` and anything excluded by `.gitignore`,
+`.ignore` or `.git/info/exclude` files (including ignore files in parent
+directories). Pass `--no-ignore` to include ignored files; `.git` is always
+skipped.
 
 The `parse` command builds an in-memory filesystem model, discovers Java
 source nodes, and parses their retained source contents. It prints each
