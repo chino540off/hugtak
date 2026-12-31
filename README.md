@@ -13,9 +13,19 @@ This repository is the first implementation draft of the core architecture.
 - `Structure.clients` tracks behaviors that target that structure.
 - `Behavior` has no `clients`, because no current relation type targets a behavior.
 
-The `other` links and reverse `clients` links are non-owning (`Weak`) references.
-Parent-to-child links are owning (`Arc`) references. No numeric IDs are used. Parent
-and target slots are interior-mutable so the core can maintain both directions.
+Ownership is split as follows. No numeric IDs are used.
+
+| Link | Direction | Reference |
+| --- | --- | --- |
+| `relations` / `children` | parent → child relation | owning (`Arc`) |
+| `other` | relation → target | owning (`Arc`) |
+| `parent` | child relation → parent | non-owning (`Weak`) |
+| `clients` | target → relations targeting it | non-owning (`Weak`) |
+
+A relation therefore keeps its target alive (the filesystem model relies on
+this: a directory's `Link` structures own its child nodes). The owning edges
+must stay acyclic, otherwise the objects involved are never freed. Parent and
+target slots are interior-mutable so the core can maintain both directions.
 
 ## Placeholders
 

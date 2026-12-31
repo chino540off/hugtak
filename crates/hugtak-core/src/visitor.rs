@@ -25,8 +25,9 @@ pub trait Visitor {
     }
 }
 
-/// Visit a node's owned relations. Does not follow non-owning clients links
-/// or a relation's non-owning other target.
+/// Visit a node's child relations. Follows only parent-to-child edges: it
+/// does not follow the weak reverse `clients` links, nor a relation's `other`
+/// target (which is a strong reference, but not a containment edge).
 pub fn walk_node(
     node: &dyn Node,
     visitor: &mut dyn Visitor,
