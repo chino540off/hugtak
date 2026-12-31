@@ -266,6 +266,21 @@ fn parent_children(parent: &ParentRef) -> Option<ParentChildren> {
     }
 }
 
+/// Whether `parent` is an ordinary parent that is no longer alive.
+///
+/// A relation whose parent was dropped is treated as detached: it can be
+/// detached, attached or reparented without touching the dead parent. The
+/// placeholder root of the shared `Unbound` sentinel is never "dropped", so
+/// `Unbound` cannot be detached or reattached.
+fn parent_is_dropped(parent: &ParentRef) -> bool {
+    match parent {
+        ParentRef::Node(value) => value.strong_count() == 0,
+        ParentRef::Structure(value) => value.strong_count() == 0,
+        ParentRef::Behavior(value) => value.strong_count() == 0,
+        ParentRef::PlaceholderRoot(_) => false,
+    }
+}
+
 fn append_child(parent: &ParentRef, relation: RelationRef) -> Result<(), GraphError> {
     let owner = parent_children(parent).ok_or(GraphError::ParentDropped)?;
     let mut list = owner.list().write().map_err(|_| GraphError::LockPoisoned)?;
@@ -377,8 +392,9 @@ pub trait Parent {
     ///
     /// # Errors
     ///
-    /// `AlreadyAttached` if the child already has a parent, `ParentDropped`
-    /// if `self` is no longer alive, and `LockPoisoned` if a graph lock is
+    /// `AlreadyAttached` if the child already has a live parent (a child
+    /// whose parent was dropped can be attached again), `ParentDropped` if
+    /// `self` is no longer alive, and `LockPoisoned` if a graph lock is
     /// poisoned.
     fn attach<C>(&self, child: &C) -> Result<(), GraphError>
     where
@@ -446,10 +462,14 @@ pub trait Relation {
     /// # Ok::<(), hugtak_core::GraphError>(())
     /// ```
     ///
+    /// If the parent was dropped while `self` was still alive, `detach` only
+    /// clears `self`'s stale parent link.
+    ///
     /// # Errors
     ///
-    /// `NotAttached` if `self` has no parent, `ParentDropped` if the parent is
-    /// no longer alive, and `LockPoisoned` if a graph lock is poisoned.
+    /// `NotAttached` if `self` has no parent, `ParentDropped` if `self` is the
+    /// context-owned `Unbound` sentinel, and `LockPoisoned` if a graph lock is
+    /// poisoned.
     fn detach(&self) -> Result<(), GraphError> {
         detach_relation(&self.to_relation_ref())
     }
@@ -479,7 +499,10 @@ fn attach_relation(parent: ParentRef, relation: RelationRef) -> Result<(), Graph
         .map_err(|_| GraphError::LockPoisoned)?;
     let parent_slot = relation_parent(&relation);
     let mut current = parent_slot.write().map_err(|_| GraphError::LockPoisoned)?;
-    if current.is_some() {
+    if current
+        .as_ref()
+        .is_some_and(|parent| !parent_is_dropped(parent))
+    {
         return Err(GraphError::AlreadyAttached);
     }
     append_child(&parent, relation.clone())?;
@@ -496,11 +519,14 @@ pub fn reparent_relation(parent: ParentRef, relation: RelationRef) -> Result<(),
         .map_err(|_| GraphError::LockPoisoned)?;
     let parent_slot = relation_parent(&relation);
     let mut current = parent_slot.write().map_err(|_| GraphError::LockPoisoned)?;
-    if let Some(old_parent) = current.as_ref() {
+    let live_old_parent = current
+        .as_ref()
+        .filter(|old_parent| !parent_is_dropped(old_parent));
+    if let Some(old_parent) = live_old_parent {
         remove_child(old_parent, &relation)?;
     }
     if let Err(error) = append_child(&parent, relation.clone()) {
-        if let Some(old_parent) = current.as_ref() {
+        if let Some(old_parent) = live_old_parent {
             let _ = append_child(old_parent, relation.clone());
         }
         return Err(error);
@@ -510,6 +536,9 @@ pub fn reparent_relation(parent: ParentRef, relation: RelationRef) -> Result<(),
 }
 
 /// Detach a relation from its current parent. The relation remains alive for its caller.
+///
+/// If the parent was dropped while the relation was still alive, only the
+/// relation's stale parent link is cleared.
 pub fn detach_relation(relation: &RelationRef) -> Result<(), GraphError> {
     let _guard = mutation_lock()
         .lock()
@@ -517,7 +546,9 @@ pub fn detach_relation(relation: &RelationRef) -> Result<(), GraphError> {
     let parent_slot = relation_parent(relation);
     let mut current = parent_slot.write().map_err(|_| GraphError::LockPoisoned)?;
     let parent = current.as_ref().ok_or(GraphError::NotAttached)?;
-    remove_child(parent, relation)?;
+    if !parent_is_dropped(parent) {
+        remove_child(parent, relation)?;
+    }
     *current = None;
     Ok(())
 }

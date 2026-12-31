@@ -163,3 +163,68 @@ fn detach_rejects_a_relation_without_parent(context: Context) {
     let (_structure, structure) = make_structure("structure", &context);
     assert_eq!(structure.detach(), Err(GraphError::NotAttached));
 }
+
+#[rstest]
+fn detach_clears_the_link_to_a_dropped_parent(context: Context) {
+    let (_structure, structure) = make_structure("structure", &context);
+    {
+        let (_node, node) = make_node("short-lived");
+        node.attach(&structure).unwrap();
+    }
+    assert!(structure.parent().read().unwrap().is_some());
+
+    structure.detach().unwrap();
+
+    assert!(structure.parent().read().unwrap().is_none());
+    assert_eq!(structure.detach(), Err(GraphError::NotAttached));
+}
+
+#[rstest]
+fn relation_with_a_dropped_parent_can_be_attached_again(context: Context) {
+    let (_behavior, behavior) = make_behavior("behavior", &context);
+    {
+        let (_parent, parent) = make_structure("short-lived", &context);
+        parent.attach(&behavior).unwrap();
+    }
+    let (_node, node) = make_node("new parent");
+
+    node.attach(&behavior).unwrap();
+
+    assert_eq!(node.relations().read().unwrap().len(), 1);
+    assert!(parent_is(
+        &behavior.parent().read().unwrap(),
+        &ParentRef::node(&node)
+    ));
+}
+
+#[rstest]
+fn relation_with_a_dropped_parent_can_be_reparented(context: Context) {
+    let (_structure, structure) = make_structure("structure", &context);
+    {
+        let (_node, node) = make_node("short-lived");
+        node.attach(&structure).unwrap();
+    }
+    let (_node, node) = make_node("new parent");
+
+    hugtak_core::reparent_relation(
+        ParentRef::node(&node),
+        RelationRef::Structure(structure.clone()),
+    )
+    .unwrap();
+
+    assert_eq!(node.relations().read().unwrap().len(), 1);
+    assert!(parent_is(
+        &structure.parent().read().unwrap(),
+        &ParentRef::node(&node)
+    ));
+}
+
+#[rstest]
+fn the_unbound_sentinel_cannot_be_detached(context: Context) {
+    let unbound = context.unbound();
+    assert_eq!(unbound.detach(), Err(GraphError::ParentDropped));
+    assert!(unbound.parent().read().unwrap().is_some());
+
+    let (_node, node) = make_node("node");
+    assert_eq!(node.attach(&unbound), Err(GraphError::AlreadyAttached));
+}
