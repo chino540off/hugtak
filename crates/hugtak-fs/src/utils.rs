@@ -1,7 +1,7 @@
 //! Utilities shared by filesystem traversal backends.
 
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, RwLock};
 
 use hugtak_core::{attach_structure, set_structure_other, Context, NodeRef, StructureRef};

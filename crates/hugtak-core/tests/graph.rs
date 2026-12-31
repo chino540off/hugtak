@@ -1,4 +1,4 @@
-mod conftest;
+mod common;
 
 use std::sync::Arc;
 
@@ -8,7 +8,7 @@ use hugtak_core::{
 };
 use rstest::rstest;
 
-use conftest::{context, make_behavior, make_node, make_structure, test_node, TestNode};
+use common::{context, make_behavior, make_node, make_structure, test_node, TestNode};
 
 #[rstest]
 fn attachment_works_for_each_parent_kind(test_node: (Arc<TestNode>, NodeRef), context: Context) {

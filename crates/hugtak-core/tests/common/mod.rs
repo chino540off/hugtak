@@ -1,3 +1,8 @@
+//! Helpers shared by the core integration tests.
+//!
+//! Each integration test crate uses a different subset of these helpers.
+#![allow(dead_code)]
+
 use std::sync::{Arc, RwLock};
 
 use hugtak_core::{behavior, node, structure, BehaviorRef, Context, NodeRef, StructureRef};

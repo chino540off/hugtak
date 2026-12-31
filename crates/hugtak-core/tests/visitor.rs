@@ -1,4 +1,4 @@
-mod conftest;
+mod common;
 
 use std::ops::ControlFlow;
 
@@ -8,7 +8,7 @@ use hugtak_core::{
 };
 use rstest::rstest;
 
-use conftest::{context, make_behavior, make_node, make_structure};
+use common::{context, make_behavior, make_node, make_structure};
 
 #[derive(Default)]
 struct RecordingVisitor(Vec<&'static str>);
