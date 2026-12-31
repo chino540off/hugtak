@@ -151,9 +151,11 @@ This is a foundation, not yet a complete graph runtime:
    keep all live nodes and relations alive without introducing IDs.
 2. Core attachment functions maintain both parent/children directions:
    `Parent::attach` (a method on any node, structure or behavior; the child is
-   any structure or behavior), its typed variants `attach_structure`, `attach_behavior`,
-   `attach_to_structure` and `attach_to_behavior`, `Relation::detach` (a method
-   on any structure or behavior) or `detach_relation`, and `reparent_relation`.
+   any structure or behavior), `Relation::detach` (a method on any structure or
+   behavior) or `detach_relation`, and `reparent_relation`. A relation whose
+   parent was dropped counts as detached. The typed `attach_structure`,
+   `attach_behavior`, `attach_to_structure` and `attach_to_behavior` functions
+   are deprecated in favour of `Parent::attach`.
 3. `set_structure_other` and `set_behavior_other` update the forward `other`
    reference and matching reverse `clients` collection together. Mutations are
    serialized by a process-wide lock in this initial implementation; a future

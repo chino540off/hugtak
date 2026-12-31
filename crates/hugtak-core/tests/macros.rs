@@ -4,8 +4,8 @@
 use std::sync::Arc;
 
 use hugtak_core::{
-    attach_structure, behavior, node, set_structure_other, structure, Behavior, BehaviorRef,
-    Context, Node, NodeRef, Structure, StructureRef,
+    behavior, node, set_structure_other, structure, Behavior, BehaviorRef, Context, Node, NodeRef,
+    Parent, Structure, StructureRef,
 };
 
 #[node]
@@ -88,7 +88,7 @@ fn retargeting_a_new_structure_moves_it_out_of_undefined() {
     let target: NodeRef = Labelled::new("target");
     let edge: StructureRef = Edge::new(&context, 1_u8).unwrap();
 
-    attach_structure(&parent, &edge).unwrap();
+    parent.attach(&edge).unwrap();
     set_structure_other(&edge, &target).unwrap();
 
     assert_eq!(target.clients().read().unwrap().len(), 1);

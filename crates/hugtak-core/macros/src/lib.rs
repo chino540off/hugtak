@@ -198,8 +198,8 @@ fn expand(kind: Kind, options: Options, mut item: ItemStruct) -> syn::Result<Tok
                     ///
                     /// The structure is registered in the target's clients, so the
                     /// `other`/`clients` invariant holds from the start. Use
-                    /// `hugtak_core::attach_structure` (or a sibling) to give it a
-                    /// parent and `hugtak_core::set_structure_other` to retarget it.
+                    /// `hugtak_core::Parent::attach` to give it a parent and
+                    /// `hugtak_core::set_structure_other` to retarget it.
                     #vis fn new_with_other(
                         #other: &::hugtak_core::NodeRef,
                         #(#field_names: #field_types),*
@@ -235,8 +235,8 @@ fn expand(kind: Kind, options: Options, mut item: ItemStruct) -> syn::Result<Tok
                     ///
                     /// The behavior is registered in the target's clients, so the
                     /// `other`/`clients` invariant holds from the start. Use
-                    /// `hugtak_core::attach_behavior` (or a sibling) to give it a
-                    /// parent and `hugtak_core::set_behavior_other` to retarget it.
+                    /// `hugtak_core::Parent::attach` to give it a parent and
+                    /// `hugtak_core::set_behavior_other` to retarget it.
                     #vis fn new_with_other(
                         #other: &::hugtak_core::StructureRef,
                         #(#field_names: #field_types),*

@@ -1,3 +1,6 @@
+// These tests keep covering the deprecated typed attach functions.
+#![allow(deprecated)]
+
 mod common;
 
 use std::sync::Arc;

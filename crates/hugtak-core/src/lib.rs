@@ -328,6 +328,10 @@ impl std::fmt::Display for GraphError {
 impl std::error::Error for GraphError {}
 
 /// Attach a structure to a node. Parent-to-child ownership is strong.
+#[deprecated(
+    since = "0.1.0",
+    note = "use `Parent::attach`: `parent.attach(&child)`"
+)]
 pub fn attach_structure(parent: &NodeRef, child: &StructureRef) -> Result<(), GraphError> {
     attach_relation(
         ParentRef::node(parent),
@@ -336,16 +340,28 @@ pub fn attach_structure(parent: &NodeRef, child: &StructureRef) -> Result<(), Gr
 }
 
 /// Attach a relation as a child of a structure.
+#[deprecated(
+    since = "0.1.0",
+    note = "use `Parent::attach`: `parent.attach(&child)`"
+)]
 pub fn attach_to_structure(parent: &StructureRef, child: RelationRef) -> Result<(), GraphError> {
     attach_relation(ParentRef::structure(parent), child)
 }
 
 /// Attach a relation as a child of a behavior.
+#[deprecated(
+    since = "0.1.0",
+    note = "use `Parent::attach`: `parent.attach(&child)`"
+)]
 pub fn attach_to_behavior(parent: &BehaviorRef, child: RelationRef) -> Result<(), GraphError> {
     attach_relation(ParentRef::behavior(parent), child)
 }
 
 /// Attach a behavior directly to a node.
+#[deprecated(
+    since = "0.1.0",
+    note = "use `Parent::attach`: `parent.attach(&child)`"
+)]
 pub fn attach_behavior(parent: &NodeRef, child: &BehaviorRef) -> Result<(), GraphError> {
     attach_relation(
         ParentRef::node(parent),
@@ -363,8 +379,8 @@ pub trait Parent {
 
     /// Attach a structure or behavior as a child of `self`.
     ///
-    /// This is the method form of `attach_structure`, `attach_behavior`,
-    /// `attach_to_structure` and `attach_to_behavior`: the parent's
+    /// This replaces the deprecated `attach_structure`, `attach_behavior`,
+    /// `attach_to_structure` and `attach_to_behavior` functions: the parent's
     /// `relations` (or `children`) list and the child's `parent` slot are
     /// updated together. Parent-to-child ownership is strong.
     ///
