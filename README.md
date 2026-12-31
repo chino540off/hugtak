@@ -24,7 +24,10 @@ Ownership is split as follows. No numeric IDs are used.
 
 A relation therefore keeps its target alive (the filesystem model relies on
 this: a directory's `Link` structures own its child nodes). The owning edges
-must stay acyclic, otherwise the objects involved are never freed. Parent and
+must stay acyclic, otherwise the objects involved are never freed.
+`attach` and `reparent_relation` reject a parent that the relation already
+owns (`GraphError::Cycle`); `set_structure_other` and `set_behavior_other` do
+not check yet, so a relation must not target something that owns it. Parent and
 target slots are interior-mutable so the core can maintain both directions.
 
 ## Placeholders
@@ -96,7 +99,9 @@ person.attach(&car)?;
 // Target not known yet: start on the `Unbound` placeholder, retarget later.
 let driving: BehaviorRef = Driving::new(&context, 88.0)?;
 set_behavior_other(&driving, &car)?;
-car.attach(&driving)?; // the parent can be a node, a structure or a behavior
+// The parent can be a node, a structure or a behavior, but not `car`: driving
+// owns its target, so attaching it under car would be an ownership cycle.
+person.attach(&driving)?;
 ```
 
 `attach` is a method of the `Parent` trait, implemented for `NodeRef`,

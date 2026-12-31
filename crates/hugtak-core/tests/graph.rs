@@ -341,6 +341,10 @@ fn graph_errors_are_displayable_errors() {
         GraphError::LockPoisoned.to_string(),
         "graph lock is poisoned"
     );
+    assert_eq!(
+        GraphError::Cycle.to_string(),
+        "relation would own its own parent"
+    );
 }
 
 #[test]

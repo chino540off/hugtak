@@ -228,3 +228,76 @@ fn the_unbound_sentinel_cannot_be_detached(context: Context) {
     let (_node, node) = make_node("node");
     assert_eq!(node.attach(&unbound), Err(GraphError::AlreadyAttached));
 }
+
+#[rstest]
+fn rejects_attaching_a_relation_to_itself(context: Context) {
+    let (_structure, structure) = make_structure("structure", &context);
+    assert_eq!(structure.attach(&structure), Err(GraphError::Cycle));
+    assert!(structure.parent().read().unwrap().is_none());
+    assert!(structure.children().read().unwrap().is_empty());
+}
+
+#[rstest]
+fn rejects_attaching_a_relation_under_its_own_descendant(context: Context) {
+    let (_structure, structure) = make_structure("structure", &context);
+    let (_behavior, behavior) = make_behavior("behavior", &context);
+    let (_nested, nested) = make_structure("nested", &context);
+    structure.attach(&behavior).unwrap();
+    behavior.attach(&nested).unwrap();
+
+    assert_eq!(nested.attach(&structure), Err(GraphError::Cycle));
+    assert!(structure.parent().read().unwrap().is_none());
+    assert!(nested.children().read().unwrap().is_empty());
+}
+
+#[rstest]
+fn rejects_a_cycle_closed_through_an_other_target(context: Context) {
+    // `edge` owns `target` through `other`, and `target` owns `holder`:
+    // attaching `edge` under `holder` would close target -> holder -> edge -> target.
+    let (_target, target) = make_node("target");
+    let (_holder, holder) = make_structure("holder", &context);
+    target.attach(&holder).unwrap();
+    let (_edge, edge) = make_structure("edge", &context);
+    hugtak_core::set_structure_other(&edge, &target).unwrap();
+
+    assert_eq!(holder.attach(&edge), Err(GraphError::Cycle));
+    assert!(edge.parent().read().unwrap().is_none());
+}
+
+#[rstest]
+fn shared_targets_are_not_cycles(context: Context) {
+    let (_shared, shared) = make_node("shared");
+    let (_scope, scope) = make_node("scope");
+    let (_first, first) = make_structure("first", &context);
+    let (_second, second) = make_structure("second", &context);
+    hugtak_core::set_structure_other(&first, &shared).unwrap();
+    hugtak_core::set_structure_other(&second, &shared).unwrap();
+
+    scope.attach(&first).unwrap();
+    first.attach(&second).unwrap();
+
+    assert_eq!(first.children().read().unwrap().len(), 1);
+}
+
+#[rstest]
+fn reparent_into_a_descendant_is_rejected_and_keeps_the_old_parent(context: Context) {
+    let (_node, node) = make_node("node");
+    let (_structure, structure) = make_structure("structure", &context);
+    let (_behavior, behavior) = make_behavior("behavior", &context);
+    node.attach(&structure).unwrap();
+    structure.attach(&behavior).unwrap();
+
+    assert_eq!(
+        hugtak_core::reparent_relation(
+            ParentRef::behavior(&behavior),
+            RelationRef::Structure(structure.clone()),
+        ),
+        Err(GraphError::Cycle)
+    );
+    assert_eq!(node.relations().read().unwrap().len(), 1);
+    assert!(parent_is(
+        &structure.parent().read().unwrap(),
+        &ParentRef::node(&node)
+    ));
+    assert!(behavior.children().read().unwrap().is_empty());
+}
