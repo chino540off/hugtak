@@ -43,12 +43,11 @@ hugtak/
 ├── Cargo.toml
 ├── crates/
 │   ├── hugtak-core/       # graph traits, references, context, placeholders
+│   │   ├── examples/      # model.rs: minimal model, see "Build"
 │   │   └── macros/        # internal proc-macro companion for the core API
 │   ├── hugtak-lang/       # language front-ends and ASTs
 │   ├── hugtak-fs/         # local and Git filesystem models
 │   └── hugtak-cli/        # hugtak command-line interface
-└── examples/
-    └── model.rs
 ```
 
 ## Macro usage
@@ -157,7 +156,7 @@ Requires a current stable Rust toolchain:
 
 ```sh
 cargo test --workspace
-cargo run --example model
+cargo run -p hugtak-core --example model
 ```
 
 ## Design invariant
