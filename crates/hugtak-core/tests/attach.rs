@@ -1,10 +1,10 @@
-//! Tests for the `Parent::attach` method.
+//! Tests for the `Parent::attach` and `Relation::detach` methods.
 
 mod common;
 
 use std::sync::Arc;
 
-use hugtak_core::{Context, GraphError, Parent, ParentRef, RelationRef};
+use hugtak_core::{Context, GraphError, Parent, ParentRef, Relation, RelationRef};
 use rstest::rstest;
 
 use common::{context, make_behavior, make_node, make_structure};
@@ -105,4 +105,61 @@ fn rejects_a_relation_that_already_has_a_parent(context: Context) {
     assert_eq!(second.attach(&structure), Err(GraphError::AlreadyAttached));
     assert!(second.relations().read().unwrap().is_empty());
     assert_eq!(first.relations().read().unwrap().len(), 1);
+}
+
+#[rstest]
+fn detach_removes_a_relation_from_any_kind_of_parent(context: Context) {
+    let (_node, node) = make_node("node");
+    let (_structure, structure) = make_structure("structure", &context);
+    let (_behavior, behavior) = make_behavior("behavior", &context);
+    let (_nested, nested) = make_structure("nested", &context);
+
+    node.attach(&structure).unwrap();
+    node.attach(&behavior).unwrap();
+    behavior.attach(&nested).unwrap();
+
+    nested.detach().unwrap();
+    assert!(behavior.children().read().unwrap().is_empty());
+    assert!(nested.parent().read().unwrap().is_none());
+
+    structure.detach().unwrap();
+    behavior.detach().unwrap();
+    assert!(node.relations().read().unwrap().is_empty());
+    assert!(structure.parent().read().unwrap().is_none());
+    assert!(behavior.parent().read().unwrap().is_none());
+}
+
+#[rstest]
+fn detached_relation_can_be_attached_again(context: Context) {
+    let (_first, first) = make_node("first");
+    let (_second, second) = make_node("second");
+    let (_structure, structure) = make_structure("structure", &context);
+
+    first.attach(&structure).unwrap();
+    structure.detach().unwrap();
+    second.attach(&structure).unwrap();
+
+    assert!(first.relations().read().unwrap().is_empty());
+    assert_eq!(second.relations().read().unwrap().len(), 1);
+    assert!(parent_is(
+        &structure.parent().read().unwrap(),
+        &ParentRef::node(&second)
+    ));
+}
+
+#[rstest]
+fn detach_accepts_an_untyped_relation_reference(context: Context) {
+    let (_node, node) = make_node("node");
+    let (_behavior, behavior) = make_behavior("behavior", &context);
+    node.attach(&behavior).unwrap();
+
+    RelationRef::Behavior(behavior.clone()).detach().unwrap();
+
+    assert!(node.relations().read().unwrap().is_empty());
+}
+
+#[rstest]
+fn detach_rejects_a_relation_without_parent(context: Context) {
+    let (_structure, structure) = make_structure("structure", &context);
+    assert_eq!(structure.detach(), Err(GraphError::NotAttached));
 }

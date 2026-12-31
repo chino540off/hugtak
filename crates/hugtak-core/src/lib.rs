@@ -385,10 +385,44 @@ impl Parent for ParentRef {
 /// Anything that can be attached as a child relation: a structure or a behavior.
 ///
 /// Implemented for `StructureRef`, `BehaviorRef` and `RelationRef`, so
-/// [`Parent::attach`] accepts any of them as the child.
+/// [`Parent::attach`] accepts any of them as the child. Bring it into scope
+/// to call [`Relation::detach`] on any of them.
 pub trait Relation {
     /// Returns an (owning) relation reference to `self`.
     fn to_relation_ref(&self) -> RelationRef;
+
+    /// Detach `self` from its current parent.
+    ///
+    /// This is the method form of `detach_relation`: the parent's
+    /// `relations` (or `children`) list and `self`'s `parent` slot are
+    /// updated together. The relation stays alive as long as the caller
+    /// holds a reference to it, and can be attached again afterwards.
+    ///
+    /// ```
+    /// use hugtak_core::{node, structure, Context, NodeRef, Parent, Relation, StructureRef};
+    ///
+    /// #[node]
+    /// struct Person;
+    /// #[structure]
+    /// struct Car;
+    ///
+    /// let context = Context::new();
+    /// let person: NodeRef = Person::new();
+    /// let car: StructureRef = Car::new(&context)?;
+    ///
+    /// person.attach(&car)?;
+    /// car.detach()?;
+    /// assert!(person.relations().read().unwrap().is_empty());
+    /// # Ok::<(), hugtak_core::GraphError>(())
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// `NotAttached` if `self` has no parent, `ParentDropped` if the parent is
+    /// no longer alive, and `LockPoisoned` if a graph lock is poisoned.
+    fn detach(&self) -> Result<(), GraphError> {
+        detach_relation(&self.to_relation_ref())
+    }
 }
 
 impl Relation for StructureRef {
