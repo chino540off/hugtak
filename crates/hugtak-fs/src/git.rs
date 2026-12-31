@@ -3,7 +3,8 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use git2::{ObjectType, Repository, Tree};
+use git2::build::RepoBuilder;
+use git2::{FetchOptions, ObjectType, Repository, Tree};
 use hugtak_core::{Context, NodeRef};
 
 use crate::errors::WalkError;
@@ -12,21 +13,62 @@ use crate::utils::{add_link, file_node, source_content};
 
 /// Fetch a remote repository and build a filesystem graph for its selected tree.
 ///
-/// When `revision` is `None`, the repository's default checked-out revision is used.
+/// The repository is cloned bare into a temporary directory: only Git objects
+/// are fetched, no working tree is checked out. When `revision` is `None` and
+/// the remote is reached over the network (`http(s)://`, `ssh://`, `git://`
+/// or `user@host:path`), the clone is shallow (depth 1), fetching only the
+/// default branch's latest commit.
+///
 /// Otherwise, `revision` may identify a commit, branch, or tag understood by
-/// `git2::Repository::revparse_single`. Git submodules and symbolic links are
-/// ignored, matching the behavior of the local filesystem walker.
+/// `git2::Repository::revparse_single`; a remote branch name such as
+/// `develop` is also resolved as `origin/develop`. Git submodules and symbolic
+/// links are ignored, matching the behavior of the local filesystem walker.
 pub fn walk(remote: &str, revision: Option<&str>) -> Result<Arc<Directory>, WalkError> {
     let temporary_directory = tempfile::tempdir()?;
-    let repository = Repository::clone(remote, temporary_directory.path())?;
+
+    let mut fetch_options = FetchOptions::new();
+    if revision.is_none() && is_network_remote(remote) {
+        fetch_options.depth(1);
+    }
+    let repository = RepoBuilder::new()
+        .bare(true)
+        .fetch_options(fetch_options)
+        .clone(remote, temporary_directory.path())?;
+
     let commit = match revision {
-        Some(revision) => repository.revparse_single(revision)?.peel_to_commit()?,
+        Some(revision) => resolve_revision(&repository, revision)?.peel_to_commit()?,
         None => repository.head()?.peel_to_commit()?,
     };
     let tree = commit.tree()?;
 
     let context = Context::new();
     walk_tree(&repository, &tree, Path::new(""), &context)
+}
+
+/// Resolve `revision` directly, then as a remote-tracking branch of `origin`.
+fn resolve_revision<'repository>(
+    repository: &'repository Repository,
+    revision: &str,
+) -> Result<git2::Object<'repository>, git2::Error> {
+    repository.revparse_single(revision).or_else(|error| {
+        repository
+            .revparse_single(&format!("origin/{revision}"))
+            .map_err(|_| error)
+    })
+}
+
+/// Whether `remote` uses a network transport, for which shallow fetches are
+/// supported. Local paths and `file://` URLs always get a full clone.
+fn is_network_remote(remote: &str) -> bool {
+    const SCHEMES: [&str; 5] = ["https://", "http://", "ssh://", "git://", "git+ssh://"];
+    if SCHEMES.iter().any(|scheme| remote.starts_with(scheme)) {
+        return true;
+    }
+    // scp-like syntax: `user@host:path`.
+    match (remote.find('@'), remote.find(':')) {
+        (Some(at), Some(colon)) => at < colon && !remote.contains("://"),
+        _ => false,
+    }
 }
 
 fn walk_tree(
@@ -75,4 +117,19 @@ fn git_path_component(name: &[u8]) -> Option<PathBuf> {
 #[cfg(not(unix))]
 fn git_path_component(name: &[u8]) -> Option<PathBuf> {
     Some(PathBuf::from(String::from_utf8_lossy(name).into_owned()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_network_remote;
+
+    #[test]
+    fn detects_network_remotes() {
+        assert!(is_network_remote("https://github.com/example/project.git"));
+        assert!(is_network_remote("ssh://git@example.com/project.git"));
+        assert!(is_network_remote("git@github.com:example/project.git"));
+        assert!(!is_network_remote("/tmp/repository"));
+        assert!(!is_network_remote("file:///tmp/repository"));
+        assert!(!is_network_remote("./relative/repo"));
+    }
 }

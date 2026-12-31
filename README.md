@@ -203,7 +203,8 @@ Git repository, the command traverses the corresponding filesystem model.
 Local directory walks skip `.git` and anything excluded by `.gitignore`,
 `.ignore` or `.git/info/exclude` files (including ignore files in parent
 directories). Pass `--no-ignore` to include ignored files; `.git` is always
-skipped.
+skipped. Git repositories are cloned bare (no working tree), and network
+remotes are cloned shallow when no `--revision` is given.
 
 The `parse` command builds an in-memory filesystem model, discovers Java
 source nodes, and parses their retained source contents. It prints each
