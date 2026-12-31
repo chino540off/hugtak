@@ -1,6 +1,6 @@
 //! Build the initial Hugtak graph from a parsed Java compilation unit.
 
-use hugtak_core::{attach_structure, Context, GraphError, NodeRef, StructureRef};
+use hugtak_core::{Context, GraphError, NodeRef, Parent, StructureRef};
 
 use crate::java::{ClassMember, CompilationUnit, InterfaceMember, TypeDeclaration};
 use crate::model::{Attribute, Class, Encapsulate, Function, Global, Namespace};
@@ -40,7 +40,7 @@ fn build_package(root: &NodeRef, package: &str) -> Result<NodeRef, GraphError> {
 
 fn encapsulate(parent: &NodeRef, child: &NodeRef) -> Result<(), GraphError> {
     let relation: StructureRef = Encapsulate::new_with_other(child)?;
-    attach_structure(parent, &relation)
+    parent.attach(&relation)
 }
 
 fn add_attribute(
@@ -50,7 +50,7 @@ fn add_attribute(
     context: &Context,
 ) -> Result<(), GraphError> {
     let relation: StructureRef = Attribute::new(context, name.to_owned(), type_name.to_owned())?;
-    attach_structure(parent, &relation)
+    parent.attach(&relation)
 }
 
 fn add_function(
@@ -60,7 +60,7 @@ fn add_function(
     context: &Context,
 ) -> Result<(), GraphError> {
     let relation: StructureRef = Function::new(context, name.to_owned(), return_type.to_owned())?;
-    attach_structure(parent, &relation)
+    parent.attach(&relation)
 }
 
 fn build_type(

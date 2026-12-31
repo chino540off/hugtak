@@ -7,8 +7,7 @@
 #![allow(dead_code)]
 
 use hugtak_core::{
-    attach_behavior, attach_structure, behavior, node, structure, BehaviorRef, GraphError, NodeRef,
-    StructureRef,
+    behavior, node, structure, BehaviorRef, GraphError, NodeRef, Parent, StructureRef,
 };
 
 #[node]
@@ -42,12 +41,11 @@ fn main() -> Result<(), GraphError> {
 
     // When the target is known, create the relation pointing at it directly.
     let car: StructureRef = Car::new_with_other(&car_type, "Analytical Engine Motors".into())?;
-    attach_structure(&person, &car)?;
+    person.attach(&car)?;
 
-    // Otherwise `new` targets the context's placeholder (`Unbound` for a
-    // behavior, `Undefined` for a structure) until it is retargeted.
+    // `attach` (from the `Parent` trait) works on nodes, structures and behaviors.
     let driving: BehaviorRef = Driving::new_with_other(&car, 88.0)?;
-    attach_behavior(&person, &driving)?;
+    person.attach(&driving)?;
 
     let relations = person.relations().read().map_err(poisoned)?.len();
     let car_type_clients = car_type.clients().read().map_err(poisoned)?.len();

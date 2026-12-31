@@ -308,6 +308,107 @@ pub fn attach_behavior(parent: &NodeRef, child: &BehaviorRef) -> Result<(), Grap
     )
 }
 
+/// Anything that can own child relations: a node, a structure or a behavior.
+///
+/// Implemented for `NodeRef`, `StructureRef`, `BehaviorRef` and `ParentRef`.
+/// Bring it into scope to call [`Parent::attach`] on any of them.
+pub trait Parent {
+    /// Returns a (weak) parent reference to `self`.
+    fn to_parent_ref(&self) -> ParentRef;
+
+    /// Attach a structure or behavior as a child of `self`.
+    ///
+    /// This is the method form of `attach_structure`, `attach_behavior`,
+    /// `attach_to_structure` and `attach_to_behavior`: the parent's
+    /// `relations` (or `children`) list and the child's `parent` slot are
+    /// updated together. Parent-to-child ownership is strong.
+    ///
+    /// ```
+    /// use hugtak_core::{
+    ///     behavior, node, structure, BehaviorRef, Context, NodeRef, Parent, StructureRef,
+    /// };
+    ///
+    /// #[node]
+    /// struct Person;
+    /// #[structure]
+    /// struct Car;
+    /// #[behavior]
+    /// struct Driving;
+    ///
+    /// let context = Context::new();
+    /// let person: NodeRef = Person::new();
+    /// let car: StructureRef = Car::new(&context)?;
+    /// let driving: BehaviorRef = Driving::new_with_other(&car)?;
+    ///
+    /// person.attach(&car)?; // structure under a node
+    /// car.attach(&driving)?; // behavior under a structure
+    /// # Ok::<(), hugtak_core::GraphError>(())
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// `AlreadyAttached` if the child already has a parent, `ParentDropped`
+    /// if `self` is no longer alive, and `LockPoisoned` if a graph lock is
+    /// poisoned.
+    fn attach<C>(&self, child: &C) -> Result<(), GraphError>
+    where
+        C: Relation + ?Sized,
+    {
+        attach_relation(self.to_parent_ref(), child.to_relation_ref())
+    }
+}
+
+impl Parent for NodeRef {
+    fn to_parent_ref(&self) -> ParentRef {
+        ParentRef::node(self)
+    }
+}
+
+impl Parent for StructureRef {
+    fn to_parent_ref(&self) -> ParentRef {
+        ParentRef::structure(self)
+    }
+}
+
+impl Parent for BehaviorRef {
+    fn to_parent_ref(&self) -> ParentRef {
+        ParentRef::behavior(self)
+    }
+}
+
+impl Parent for ParentRef {
+    fn to_parent_ref(&self) -> ParentRef {
+        self.clone()
+    }
+}
+
+/// Anything that can be attached as a child relation: a structure or a behavior.
+///
+/// Implemented for `StructureRef`, `BehaviorRef` and `RelationRef`, so
+/// [`Parent::attach`] accepts any of them as the child.
+pub trait Relation {
+    /// Returns an (owning) relation reference to `self`.
+    fn to_relation_ref(&self) -> RelationRef;
+}
+
+impl Relation for StructureRef {
+    fn to_relation_ref(&self) -> RelationRef {
+        RelationRef::Structure(self.clone())
+    }
+}
+
+impl Relation for BehaviorRef {
+    fn to_relation_ref(&self) -> RelationRef {
+        RelationRef::Behavior(self.clone())
+    }
+}
+
+impl Relation for RelationRef {
+    fn to_relation_ref(&self) -> RelationRef {
+        self.clone()
+    }
+}
+
 fn attach_relation(parent: ParentRef, relation: RelationRef) -> Result<(), GraphError> {
     let _guard = mutation_lock()
         .lock()

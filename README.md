@@ -91,12 +91,17 @@ let context = Context::new();
 let person: NodeRef = Person::new("Ada".into());
 let car_type: NodeRef = CarType::new("Car".into());
 let car: StructureRef = Car::new_with_other(&car_type, "Analytical Engine Motors".into())?;
-attach_structure(&person, &car)?;
+person.attach(&car)?;
 
 // Target not known yet: start on the `Unbound` placeholder, retarget later.
 let driving: BehaviorRef = Driving::new(&context, 88.0)?;
 set_behavior_other(&driving, &car)?;
+car.attach(&driving)?; // the parent can be a node, a structure or a behavior
 ```
+
+`attach` is a method of the `Parent` trait, implemented for `NodeRef`,
+`StructureRef` and `BehaviorRef`; bring it into scope with
+`use hugtak_core::Parent;`.
 
 The injected graph fields are private: outside the defining module, use the
 trait accessors (`relations()`, `other()`, ...) to read them and the core
@@ -144,8 +149,10 @@ This is a foundation, not yet a complete graph runtime:
    currently owned by the application. A future `Graph`/arena owner should
    keep all live nodes and relations alive without introducing IDs.
 2. Core attachment functions maintain both parent/children directions:
-   `attach_structure`, `attach_behavior`, `attach_to_structure`,
-   `attach_to_behavior`, `detach_relation`, and `reparent_relation`.
+   `Parent::attach` (a method on any node, structure or behavior; the child is
+   any structure or behavior), its typed variants `attach_structure`, `attach_behavior`,
+   `attach_to_structure` and `attach_to_behavior`, `detach_relation`, and
+   `reparent_relation`.
 3. `set_structure_other` and `set_behavior_other` update the forward `other`
    reference and matching reverse `clients` collection together. Mutations are
    serialized by a process-wide lock in this initial implementation; a future
