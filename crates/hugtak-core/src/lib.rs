@@ -286,13 +286,31 @@ fn remove_child(parent: &ParentRef, relation: &RelationRef) -> Result<(), GraphE
     Ok(())
 }
 
+/// Errors returned by graph mutations and traversals.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GraphError {
+    /// The relation already has a parent, or is already a child of this parent.
     AlreadyAttached,
+    /// The relation has no parent.
     NotAttached,
+    /// The parent is no longer alive.
     ParentDropped,
+    /// A graph lock was poisoned by a panic while it was held.
     LockPoisoned,
 }
+
+impl std::fmt::Display for GraphError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(match self {
+            Self::AlreadyAttached => "relation is already attached to a parent",
+            Self::NotAttached => "relation is not attached to a parent",
+            Self::ParentDropped => "parent of the relation is no longer alive",
+            Self::LockPoisoned => "graph lock is poisoned",
+        })
+    }
+}
+
+impl std::error::Error for GraphError {}
 
 /// Attach a structure to a node. Parent-to-child ownership is strong.
 pub fn attach_structure(parent: &NodeRef, child: &StructureRef) -> Result<(), GraphError> {
@@ -637,9 +655,14 @@ pub mod __private {
 }
 
 /// Remove dead weak client entries.
-pub fn prune_clients<T: ?Sized>(clients: &RwLock<Vec<Weak<T>>>) {
+///
+/// # Errors
+///
+/// `LockPoisoned` if the clients lock is poisoned.
+pub fn prune_clients<T: ?Sized>(clients: &RwLock<Vec<Weak<T>>>) -> Result<(), GraphError> {
     clients
         .write()
-        .expect("clients lock poisoned")
+        .map_err(|_| GraphError::LockPoisoned)?
         .retain(|client| client.strong_count() > 0);
+    Ok(())
 }

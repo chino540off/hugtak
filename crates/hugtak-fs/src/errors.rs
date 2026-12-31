@@ -19,12 +19,21 @@ impl std::fmt::Display for WalkError {
             Self::Io(error) => write!(formatter, "filesystem traversal failed: {error}"),
             #[cfg(feature = "git")]
             Self::Git(error) => write!(formatter, "Git repository traversal failed: {error}"),
-            Self::Graph(error) => write!(formatter, "could not build Hugtak graph: {error:?}"),
+            Self::Graph(error) => write!(formatter, "could not build Hugtak graph: {error}"),
         }
     }
 }
 
-impl std::error::Error for WalkError {}
+impl std::error::Error for WalkError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Io(error) => Some(error),
+            #[cfg(feature = "git")]
+            Self::Git(error) => Some(error),
+            Self::Graph(error) => Some(error),
+        }
+    }
+}
 
 impl From<io::Error> for WalkError {
     fn from(error: io::Error) -> Self {

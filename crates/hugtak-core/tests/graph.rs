@@ -326,3 +326,40 @@ fn placeholder_checks_are_scoped_to_their_context() {
     assert!(clone.is_undefined(first.undefined().as_ref()));
     assert!(clone.is_unbound(first.unbound().as_ref()));
 }
+
+#[test]
+fn graph_errors_are_displayable_errors() {
+    let error: Box<dyn std::error::Error> = Box::new(GraphError::AlreadyAttached);
+    assert_eq!(
+        error.to_string(),
+        "relation is already attached to a parent"
+    );
+    assert_eq!(
+        GraphError::LockPoisoned.to_string(),
+        "graph lock is poisoned"
+    );
+}
+
+#[test]
+fn prune_clients_reports_poisoned_locks_instead_of_panicking() {
+    use std::panic::{catch_unwind, AssertUnwindSafe};
+
+    let context = Context::new();
+    let (_node, node) = make_node("target");
+    {
+        let (_structure, structure) = make_structure("short-lived", &context);
+        set_structure_other(&structure, &node).unwrap();
+    }
+    assert_eq!(node.clients().read().unwrap().len(), 1);
+    hugtak_core::prune_clients(node.clients()).unwrap();
+    assert!(node.clients().read().unwrap().is_empty());
+
+    let _ = catch_unwind(AssertUnwindSafe(|| {
+        let _guard = node.clients().write().unwrap();
+        panic!("poison test lock");
+    }));
+    assert_eq!(
+        hugtak_core::prune_clients(node.clients()),
+        Err(GraphError::LockPoisoned)
+    );
+}
