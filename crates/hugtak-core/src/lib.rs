@@ -740,11 +740,19 @@ pub fn set_behavior_other(client: &BehaviorRef, target: &StructureRef) -> Result
 }
 
 /// Register a structure as a client of its target node (legacy convenience).
+#[deprecated(
+    since = "0.1.0",
+    note = "use `set_structure_other`, which reports errors instead of ignoring them"
+)]
 pub fn register_structure_client(target: &NodeRef, client: &StructureRef) {
     let _ = set_structure_other(client, target);
 }
 
 /// Register a behavior as a client of its target structure (legacy convenience).
+#[deprecated(
+    since = "0.1.0",
+    note = "use `set_behavior_other`, which reports errors instead of ignoring them"
+)]
 pub fn register_behavior_client(target: &StructureRef, client: &BehaviorRef) {
     let _ = set_behavior_other(client, target);
 }
