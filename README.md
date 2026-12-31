@@ -170,8 +170,8 @@ and add the new reverse link as one controlled graph operation. The provided `se
 
 The `hugtak-lang` workspace crate contains source-language parsers and depends
 on `hugtak-core`; the core crate remains language-independent. Language support
-is selected with Cargo features. The default feature set is `all`, which enables
-all language features currently available.
+is selected with Cargo features. The default feature set is `languages`, which
+enables every language front-end currently available (`all` is an alias).
 
 The Java front-end currently provides a standalone parser and structured AST for
 the syntax represented by its grammar. Some source-backed regions, such as method

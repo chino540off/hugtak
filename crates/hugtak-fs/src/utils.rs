@@ -28,6 +28,7 @@ pub(crate) fn file_node(
 }
 
 /// Convert invalid UTF-8 source content into a traversal error.
+#[cfg(feature = "git")]
 pub(crate) fn source_content(bytes: &[u8]) -> Result<Arc<str>, WalkError> {
     std::str::from_utf8(bytes)
         .map(Arc::<str>::from)

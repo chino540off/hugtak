@@ -6,16 +6,17 @@ license.workspace = true
 
 [features]
 default = []
-git = ["dep:git2"]
+git = ["dep:git2", "dep:tempfile"]
 
 [dependencies]
 git2 = { version = "0.20", optional = true }
 hugtak-core.workspace = true
 ignore = "0.4"
-tempfile = "3"
+tempfile = { version = "3", optional = true }
 
 [dev-dependencies]
 rstest = "0.26"
+tempfile = "3"
 
 [[test]]
 name = "git"
