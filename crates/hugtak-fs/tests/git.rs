@@ -67,7 +67,7 @@ fn repository() -> (tempfile::TempDir, git2::Oid, git2::Oid) {
 
 fn child_paths(directory: &Directory) -> Vec<std::path::PathBuf> {
     directory
-        .relations
+        .relations()
         .read()
         .unwrap()
         .iter()
@@ -106,7 +106,7 @@ fn walks_the_default_remote_revision(repository: (tempfile::TempDir, git2::Oid, 
     );
 
     let java = root
-        .relations
+        .relations()
         .read()
         .unwrap()
         .iter()
@@ -124,7 +124,7 @@ fn walks_the_default_remote_revision(repository: (tempfile::TempDir, git2::Oid, 
     assert_eq!(&*java, "class Old {}");
 
     let source_paths = root
-        .relations
+        .relations()
         .read()
         .unwrap()
         .iter()
@@ -160,7 +160,7 @@ fn walks_an_explicit_commit_revision(repository: (tempfile::TempDir, git2::Oid, 
             std::path::PathBuf::from("src")
         ]
     );
-    let target = match &root.relations.read().unwrap()[0] {
+    let target = match &root.relations().read().unwrap()[0] {
         RelationRef::Structure(link) => link.other().read().unwrap().clone(),
         RelationRef::Behavior(_) => panic!("expected a file link"),
     };

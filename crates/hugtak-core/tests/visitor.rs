@@ -84,7 +84,7 @@ fn walk_reports_poisoned_child_list_locks() {
 
     let (node, node_ref) = make_node("poisoned");
     let _ = catch_unwind(AssertUnwindSafe(|| {
-        let _guard = node.relations.write().unwrap();
+        let _guard = node.relations().write().unwrap();
         panic!("poison test lock");
     }));
 

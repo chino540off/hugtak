@@ -3,7 +3,7 @@ use std::process::ExitCode;
 use std::sync::Arc;
 
 use clap::{Parser, Subcommand};
-use hugtak_core::RelationRef;
+use hugtak_core::{Node, RelationRef};
 use hugtak_fs::{Directory, JavaFile};
 use hugtak_lang::java::{print_java_ast, JavaAstPrinterOptions};
 use hugtak_lang::utils::{parse_source, Language, ParsedUnit};
@@ -126,7 +126,7 @@ fn collect_java_files(
     files: &mut Vec<(PathBuf, Arc<str>)>,
 ) -> Result<(), String> {
     let relations = directory
-        .relations
+        .relations()
         .read()
         .map_err(|_| {
             format!(

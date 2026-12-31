@@ -1,8 +1,7 @@
 //! Utilities shared by filesystem traversal backends.
 
-use std::io;
 use std::path::PathBuf;
-use std::sync::{Arc, RwLock};
+use std::sync::Arc;
 
 use hugtak_core::{attach_structure, set_structure_other, Context, NodeRef, StructureRef};
 
@@ -22,20 +21,9 @@ pub(crate) fn file_node(
         .extension()
         .is_some_and(|extension| extension == "java")
     {
-        Ok(Arc::new(JavaFile {
-            path,
-            size,
-            content: load_content()?,
-            relations: RwLock::new(Vec::new()),
-            clients: RwLock::new(Vec::new()),
-        }))
+        Ok(JavaFile::new(path, size, load_content()?))
     } else {
-        Ok(Arc::new(File {
-            path,
-            size,
-            relations: RwLock::new(Vec::new()),
-            clients: RwLock::new(Vec::new()),
-        }))
+        Ok(File::new(path, size))
     }
 }
 
@@ -43,7 +31,7 @@ pub(crate) fn file_node(
 pub(crate) fn source_content(bytes: &[u8]) -> Result<Arc<str>, WalkError> {
     std::str::from_utf8(bytes)
         .map(Arc::<str>::from)
-        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error).into())
+        .map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidData, error).into())
 }
 
 /// Attach a link from a directory to a strongly-owned child node.
@@ -52,15 +40,9 @@ pub(crate) fn add_link(
     target: NodeRef,
     context: &Context,
 ) -> Result<(), WalkError> {
-    let link = Arc::new(Link {
-        parent: RwLock::new(None),
-        children: RwLock::new(Vec::new()),
-        other: RwLock::new(context.undefined()),
-        clients: RwLock::new(Vec::new()),
-    });
+    let link: StructureRef = Link::new(context)?;
     let parent_ref: NodeRef = parent.clone();
-    let link_ref: StructureRef = link;
-    attach_structure(&parent_ref, &link_ref)?;
-    set_structure_other(&link_ref, &target)?;
+    attach_structure(&parent_ref, &link)?;
+    set_structure_other(&link, &target)?;
     Ok(())
 }

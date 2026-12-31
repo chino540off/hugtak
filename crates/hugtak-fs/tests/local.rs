@@ -29,10 +29,10 @@ fn walks_nested_directories_and_files() {
     let graph = hugtak_fs::local::walk(root).unwrap();
     let root_node: &dyn Node = graph.as_ref();
     assert!(root_node.as_any().is::<Directory>());
-    assert_eq!(graph.relations.read().unwrap().len(), 3);
+    assert_eq!(graph.relations().read().unwrap().len(), 3);
 
     let source_directory = graph
-        .relations
+        .relations()
         .read()
         .unwrap()
         .iter()
@@ -48,7 +48,7 @@ fn walks_nested_directories_and_files() {
         .downcast_ref::<Directory>()
         .unwrap();
     assert_eq!(source_directory.path, std::path::PathBuf::from("src"));
-    assert_eq!(source_directory.relations.read().unwrap().len(), 1);
+    assert_eq!(source_directory.relations().read().unwrap().len(), 1);
 }
 
 #[test]
@@ -58,7 +58,7 @@ fn represents_java_sources_without_parsing_them() {
     fs::write(temporary_directory.path().join("Sample.java"), source).unwrap();
 
     let root = hugtak_fs::local::walk(temporary_directory.path()).unwrap();
-    let relations = root.relations.read().unwrap();
+    let relations = root.relations().read().unwrap();
     let java_file = relations.iter().find_map(|relation| match relation {
         RelationRef::Structure(link) => {
             let target = link.other().read().unwrap().clone();
@@ -81,7 +81,7 @@ fn represents_other_regular_files_as_file_nodes() {
     fs::write(temporary_directory.path().join("notes.txt"), "hello").unwrap();
 
     let root = hugtak_fs::local::walk(temporary_directory.path()).unwrap();
-    let relations = root.relations.read().unwrap();
+    let relations = root.relations().read().unwrap();
     let file = relations.iter().find_map(|relation| match relation {
         RelationRef::Structure(link) => {
             let target = link.other().read().unwrap().clone();
@@ -108,7 +108,7 @@ fn does_not_follow_symbolic_links() {
         .unwrap();
 
     let root = hugtak_fs::local::walk(temporary_directory.path()).unwrap();
-    assert!(root.relations.read().unwrap().is_empty());
+    assert!(root.relations().read().unwrap().is_empty());
 }
 
 #[test]
@@ -131,7 +131,7 @@ fn link_target_is_owned_by_the_hugtak_structure() {
     fs::write(temporary_directory.path().join("owned.txt"), "content").unwrap();
 
     let root = hugtak_fs::local::walk(temporary_directory.path()).unwrap();
-    let link = match &root.relations.read().unwrap()[0] {
+    let link = match &root.relations().read().unwrap()[0] {
         RelationRef::Structure(link) => Arc::clone(&link),
         RelationRef::Behavior(_) => panic!("expected a filesystem link"),
     };

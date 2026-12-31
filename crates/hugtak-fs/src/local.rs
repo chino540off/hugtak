@@ -2,7 +2,7 @@
 
 use std::fs;
 use std::path::Path;
-use std::sync::{Arc, RwLock};
+use std::sync::Arc;
 
 use hugtak_core::{Context, NodeRef};
 
@@ -62,11 +62,7 @@ fn walk_directory(
         .strip_prefix(root_path)
         .expect("directory must be inside traversal root")
         .to_path_buf();
-    let directory = Arc::new(Directory {
-        path: relative_path,
-        relations: RwLock::new(Vec::new()),
-        clients: RwLock::new(Vec::new()),
-    });
+    let directory = Directory::new(relative_path);
 
     let mut entries = fs::read_dir(directory_path)?.collect::<Result<Vec<_>, _>>()?;
     entries.sort_by_key(|entry| entry.file_name());

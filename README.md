@@ -62,10 +62,33 @@ pub struct Driving {
 }
 ```
 
-The attribute macros inject the graph fields and implement the relevant trait.
-The current draft expects named-field structs. Generated fields are public so
-applications can construct instances; a later iteration should provide
-constructors/builders and make graph-internal fields private.
+The attribute macros inject the graph fields, implement `Visitable` and the
+relevant trait, and generate a `new` constructor:
+
+| Attribute | Constructor | Initial target |
+| --- | --- | --- |
+| `#[node]` | `fn new(<fields>) -> Arc<Self>` | — |
+| `#[structure]` | `fn new(&Context, <fields>) -> Result<Arc<Self>, GraphError>` | `Undefined` |
+| `#[behavior]` | `fn new(&Context, <fields>) -> Result<Arc<Self>, GraphError>` | `Unbound` |
+
+Structure and behavior constructors register the new relation in its
+placeholder's `clients`, so the `other`/`clients` invariant holds from creation.
+
+```rust
+let context = Context::new();
+let person: NodeRef = Person::new("Ada".into());
+let car: StructureRef = Car::new(&context, "Analytical Engine Motors".into())?;
+attach_structure(&person, &car)?;
+set_structure_other(&car, &car_type)?;
+```
+
+The injected graph fields are private: outside the defining module, use the
+trait accessors (`relations()`, `other()`, ...) to read them and the core
+functions to change them. Named-field structs, unit structs and generic structs
+are supported; tuple structs are rejected. Declaring a field the macro injects
+(for example `parent`), or a field named `hugtak_context` on a structure or
+behavior, is a compile error. Use `#[node(no_constructor)]` (or the
+`structure`/`behavior` equivalent) to write `new` yourself.
 
 ## Visitor API
 
@@ -113,9 +136,8 @@ This is a foundation, not yet a complete graph runtime:
    `Graph` object can narrow that lock to an individual graph.
 4. Placeholder resolution (replacing all clients of `Undefined` or `Unbound`)
    is specified by the model but not implemented yet.
-5. The macros inject fields and trait implementations; constructors are still
-   the caller’s responsibility. Attach and target changes must use the core
-   functions rather than editing the generated fields directly.
+5. The macros generate constructors and keep graph fields private, so attach
+   and target changes go through the core functions.
 6. The example and tests should be run with a Rust toolchain before treating
    this draft as production-ready.
 
@@ -131,7 +153,8 @@ cargo run --example model
 ## Design invariant
 
 For every relation `R`, if `R.other` points to target `T`, then `R` should occur
-exactly once in `T.clients`. Updating `other` must remove the old reverse link, update the forward link,
+exactly once in `T.clients`. Generated constructors establish this for new
+relations. Updating `other` must remove the old reverse link, update the forward link,
 and add the new reverse link as one controlled graph operation. The provided `set_*_other` functions enforce this invariant.
 
 ## Language front-ends

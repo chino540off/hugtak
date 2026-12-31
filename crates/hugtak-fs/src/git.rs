@@ -1,7 +1,7 @@
 //! Traversal of a remote Git repository at a selected revision.
 
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, RwLock};
+use std::sync::Arc;
 
 use git2::{ObjectType, Repository, Tree};
 use hugtak_core::{Context, NodeRef};
@@ -35,11 +35,7 @@ fn walk_tree(
     directory_path: &Path,
     context: &Context,
 ) -> Result<Arc<Directory>, WalkError> {
-    let directory = Arc::new(Directory {
-        path: directory_path.to_path_buf(),
-        relations: RwLock::new(Vec::new()),
-        clients: RwLock::new(Vec::new()),
-    });
+    let directory = Directory::new(directory_path.to_path_buf());
 
     let mut entries = tree.iter().collect::<Vec<_>>();
     entries.sort_by(|left, right| left.name_bytes().cmp(right.name_bytes()));
