@@ -30,6 +30,18 @@ form a tree: `attach` and `reparent_relation` reject making a relation its own
 ancestor (`GraphError::Cycle`). Parent and target slots are interior-mutable so
 the core can maintain both directions.
 
+Because both edges are strong, a graph with cycles through `other` is not
+freed when its root is dropped. Call `root.release()` (a `Parent` method) when
+you are done with it: every cycle goes through a parent-to-child link, so
+emptying the child lists under the root is enough to let Rust free
+everything. Relations you still hold stay valid, detached.
+
+```rust
+let graph = hugtak_lang::graph::build(&unit, &context)?;
+// ... use the graph ...
+graph.release();
+```
+
 ## Placeholders
 
 Each `Context` owns exactly one `Undefined` node and one `Unbound` structure:

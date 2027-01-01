@@ -6,7 +6,7 @@
 extern crate self as hugtak_core;
 
 use std::any::Any;
-use std::sync::{Arc, Mutex, OnceLock, RwLock, Weak};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError, RwLock, Weak};
 
 pub use hugtak_core_macros::{behavior, node, structure};
 
@@ -309,6 +309,31 @@ fn would_create_cycle(parent: &ParentRef, relation: &RelationRef) -> Result<bool
     Ok(false)
 }
 
+/// Empty every child list in the tree under `root` and clear the `parent`
+/// slot of every relation in it. See [`Parent::release`].
+///
+/// Poisoned locks are recovered: a release must still happen after a panic.
+fn release_subtree(root: ParentChildren) {
+    let _guard = mutation_lock()
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    let mut pending = vec![root];
+    while let Some(object) = pending.pop() {
+        let children = std::mem::take(
+            &mut *object
+                .list()
+                .write()
+                .unwrap_or_else(PoisonError::into_inner),
+        );
+        for child in children {
+            *relation_parent(&child)
+                .write()
+                .unwrap_or_else(PoisonError::into_inner) = None;
+            pending.push(ParentChildren::from_relation(&child));
+        }
+    }
+}
+
 fn parent_children(parent: &ParentRef) -> Option<ParentChildren> {
     match parent {
         ParentRef::Node(value) => value.upgrade().map(ParentChildren::Node),
@@ -479,6 +504,53 @@ pub trait Parent {
         C: Relation + ?Sized,
     {
         attach_relation(self.to_parent_ref(), child.to_relation_ref())
+    }
+
+    /// Release the tree under `self`, so that it can be freed.
+    ///
+    /// Parent-to-child links and `other` targets are both strong, so a
+    /// relation targeting something that contains it (a method returning its
+    /// own class) forms a reference cycle that Rust never frees on its own.
+    /// Every such cycle goes through a parent-to-child link: only relations
+    /// have an `other`, and a node only reaches further through its children.
+    /// `release` therefore empties every child list under `self` and clears
+    /// the `parent` slot of every relation it detaches. `other` targets and
+    /// `clients` are left untouched.
+    ///
+    /// Afterwards, everything under `self` is freed as soon as the caller
+    /// drops its last handle to it. Relations the caller still holds remain
+    /// valid, detached, and can be attached again. A subtree that was
+    /// detached earlier is not reached: release it separately.
+    ///
+    /// ```
+    /// use std::sync::Arc;
+    ///
+    /// use hugtak_core::{node, structure, NodeRef, Parent, StructureRef};
+    ///
+    /// #[node]
+    /// struct Class;
+    /// #[structure]
+    /// struct Method;
+    ///
+    /// // `class MyType { MyType create() { ... } }`: class -> create -> class.
+    /// let class: NodeRef = Class::new();
+    /// let create: StructureRef = Method::new_with_other(&class)?;
+    /// class.attach(&create)?;
+    ///
+    /// let weak = Arc::downgrade(&class);
+    /// drop(create);
+    /// class.release();
+    /// drop(class);
+    /// assert!(weak.upgrade().is_none());
+    /// # Ok::<(), hugtak_core::GraphError>(())
+    /// ```
+    ///
+    /// Poisoned graph locks are recovered rather than reported, so `release`
+    /// cannot fail. Releasing a dropped parent does nothing.
+    fn release(&self) {
+        if let Some(root) = parent_children(&self.to_parent_ref()) {
+            release_subtree(root);
+        }
     }
 }
 

@@ -267,6 +267,7 @@ fn allows_a_cycle_closed_through_an_other_target(context: Context) {
         &edge.parent().read().unwrap(),
         &ParentRef::structure(&holder)
     ));
+    target.release();
 }
 
 /// `class MyType { MyType create() { var ret = new MyType(); return ret; } }`
@@ -287,6 +288,7 @@ fn models_a_method_returning_its_own_class(context: Context) {
     assert_eq!(class.relations().read().unwrap().len(), 1);
     assert_eq!(create.children().read().unwrap().len(), 2);
     assert_eq!(class.clients().read().unwrap().len(), 2);
+    class.release();
 }
 
 #[rstest]

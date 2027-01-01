@@ -11,6 +11,10 @@ use crate::model::{Attribute, Class, Encapsulate, Function, Global, Namespace};
 /// Fields and methods are represented with `Attribute` and `Function`
 /// structures. Type names are retained as text, while their graph targets use
 /// the context's shared `Undefined` node until type resolution is implemented.
+///
+/// Call `hugtak_core::Parent::release` on the returned root when done with
+/// the graph: once types are resolved, members target their own enclosing
+/// classes, and those cycles are only freed after a release.
 pub fn build(unit: &CompilationUnit, context: &Context) -> Result<NodeRef, GraphError> {
     let root: NodeRef = Global::new();
 
