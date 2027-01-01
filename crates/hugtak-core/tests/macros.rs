@@ -169,3 +169,55 @@ fn new_with_other_accepts_a_placeholder_target() {
     // `Unbound` plus the new edge.
     assert_eq!(undefined.clients().read().unwrap().len(), 2);
 }
+
+#[node(label = "Package({name})")]
+struct Package {
+    name: String,
+}
+
+#[structure(contains)]
+struct Member;
+
+#[behavior(label = "{name}()")]
+struct Invoke {
+    name: String,
+}
+
+#[test]
+fn label_defaults_to_the_type_name() {
+    let context = Context::new();
+    let node: NodeRef = Empty::new();
+    let edge: StructureRef = Edge::new(&context, 1_u8).unwrap();
+    let call: BehaviorRef = Call::new(&context, "run".to_owned()).unwrap();
+
+    assert_eq!(node.label(), "Empty");
+    assert_eq!(edge.label(), "Edge");
+    assert_eq!(call.label(), "Call");
+}
+
+#[test]
+fn label_formats_the_struct_fields() {
+    let context = Context::new();
+    let package: NodeRef = Package::new("com".to_owned());
+    let invoke: BehaviorRef = Invoke::new(&context, "run".to_owned()).unwrap();
+
+    assert_eq!(package.label(), "Package(com)");
+    assert_eq!(invoke.label(), "run()");
+}
+
+#[test]
+fn contains_marks_containing_structures() {
+    let context = Context::new();
+    let member: StructureRef = Member::new(&context).unwrap();
+    let edge: StructureRef = Edge::new(&context, 1_u8).unwrap();
+
+    assert!(member.contains_other());
+    assert!(!edge.contains_other());
+}
+
+#[test]
+fn placeholders_are_labelled_by_their_type() {
+    let context = Context::new();
+    assert_eq!(context.undefined().label(), "Undefined");
+    assert_eq!(context.unbound().label(), "Unbound");
+}

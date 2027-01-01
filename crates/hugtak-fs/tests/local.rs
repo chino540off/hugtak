@@ -263,3 +263,25 @@ fn always_skips_git_metadata() {
         vec![std::path::PathBuf::from("Main.java")]
     );
 }
+
+#[test]
+fn filesystem_graphs_can_be_printed() {
+    let temporary_directory = tempfile::tempdir().unwrap();
+    let root = temporary_directory.path();
+    fs::create_dir(root.join("src")).unwrap();
+    fs::write(root.join("src/Main.java"), "class Main {}").unwrap();
+    fs::write(root.join("notes.txt"), "hello").unwrap();
+
+    let graph = hugtak_fs::local::walk(root).unwrap();
+    let graph: hugtak_core::NodeRef = graph;
+
+    assert_eq!(
+        hugtak_core::print_graph(&graph),
+        "\
+Directory(\"\")
+├── Link → File(\"notes.txt\", 5 bytes)
+└── Link → Directory(\"src\")
+    └── Link → JavaFile(\"src/Main.java\", 13 bytes)
+"
+    );
+}

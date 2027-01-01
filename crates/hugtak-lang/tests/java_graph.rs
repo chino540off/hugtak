@@ -2,14 +2,15 @@
 
 use std::sync::Arc;
 
-use hugtak_core::{Graph, NodeRef, RelationRef};
-use hugtak_lang::graph::build;
+use hugtak_core::{Graph, NodeRef, RelationRef, print_graph};
+use hugtak_lang::graph::{add, new_project};
 use hugtak_lang::java::parse;
 use hugtak_lang::model::{Attribute, Class, Encapsulate, Function, Global, Namespace};
 
 fn build_source(source: &str, graph: &Graph) -> NodeRef {
     let unit = parse(source).expect("source parses");
-    build(&unit, graph).expect("graph builds")
+    add(graph, &unit).expect("graph builds");
+    graph.root().clone()
 }
 
 fn node_label(node: &NodeRef) -> String {
@@ -63,7 +64,7 @@ fn render_relations(node: &NodeRef, depth: usize, lines: &mut Vec<String>) {
 
 #[test]
 fn builds_the_readme_example() {
-    let graph = Graph::new();
+    let graph = new_project();
     let root = build_source(
         r#"
         package com.example;
@@ -94,7 +95,7 @@ fn builds_the_readme_example() {
 
 #[test]
 fn places_types_without_a_package_directly_under_global() {
-    let graph = Graph::new();
+    let graph = new_project();
     let root = build_source("class First {} class Second {}", &graph);
 
     assert_eq!(
@@ -109,7 +110,7 @@ fn places_types_without_a_package_directly_under_global() {
 
 #[test]
 fn covers_every_kind_of_type_declaration() {
-    let graph = Graph::new();
+    let graph = new_project();
     let root = build_source(
         r#"
         package shapes;
@@ -156,7 +157,7 @@ fn covers_every_kind_of_type_declaration() {
 
 #[test]
 fn unresolved_members_target_undefined_and_are_registered_as_its_clients() {
-    let graph = Graph::new();
+    let graph = new_project();
     let source = "class Holder { Value value; Value get() { return value; } }";
     let root = build_source(source, &graph);
 
@@ -194,7 +195,7 @@ fn unresolved_members_target_undefined_and_are_registered_as_its_clients() {
 
 #[test]
 fn encapsulate_targets_keep_their_reverse_client_link() {
-    let graph = Graph::new();
+    let graph = new_project();
     let root = build_source("package demo; class Item {}", &graph);
 
     let namespace_link = match &root.relations().read().unwrap()[0] {
@@ -210,9 +211,9 @@ fn encapsulate_targets_keep_their_reverse_client_link() {
 
 #[test]
 fn the_graph_owns_the_declaration_graph_and_frees_it_on_drop() {
-    let graph = Graph::new();
+    let graph = new_project();
     let root = build_source("package demo; class Item { Item next; }", &graph);
-    assert_eq!(graph.len(), 1);
+    assert!(Arc::ptr_eq(&root, graph.root()));
 
     let weak_root = std::sync::Arc::downgrade(&root);
     let namespace = match &root.relations().read().unwrap()[0] {
@@ -230,4 +231,199 @@ fn the_graph_owns_the_declaration_graph_and_frees_it_on_drop() {
 
     assert!(weak_root.upgrade().is_none());
     assert!(weak_namespace.upgrade().is_none());
+}
+
+fn build_project(sources: &[&str], graph: &Graph) -> NodeRef {
+    for source in sources {
+        add(graph, &parse(source).expect("source parses")).expect("unit is added");
+    }
+    graph.root().clone()
+}
+
+#[test]
+fn units_of_the_same_package_share_their_namespaces() {
+    let graph = new_project();
+    let root = build_project(
+        &[
+            "package com.example; class UserService {}",
+            "package com.example; class UserRepository {}",
+        ],
+        &graph,
+    );
+
+    assert_eq!(
+        render(&root),
+        [
+            "Global",
+            "  Encapsulate -> Namespace(com)",
+            "    Encapsulate -> Namespace(example)",
+            "      Encapsulate -> Class(UserService)",
+            "      Encapsulate -> Class(UserRepository)",
+        ]
+    );
+}
+
+#[test]
+fn sibling_packages_share_their_common_prefix() {
+    let graph = new_project();
+    let root = build_project(
+        &[
+            "package com.example.api; class Api {}",
+            "package com.other; class Other {}",
+            "package com.example; class Example {}",
+            "class Default {}",
+        ],
+        &graph,
+    );
+
+    assert_eq!(
+        render(&root),
+        [
+            "Global",
+            "  Encapsulate -> Namespace(com)",
+            "    Encapsulate -> Namespace(example)",
+            "      Encapsulate -> Namespace(api)",
+            "        Encapsulate -> Class(Api)",
+            "      Encapsulate -> Class(Example)",
+            "    Encapsulate -> Namespace(other)",
+            "      Encapsulate -> Class(Other)",
+            "  Encapsulate -> Class(Default)",
+        ]
+    );
+}
+
+#[test]
+fn a_class_named_like_a_package_segment_is_not_reused_as_a_namespace() {
+    let graph = new_project();
+    let root = build_project(&["class com {}", "package com; class Inner {}"], &graph);
+
+    assert_eq!(
+        render(&root),
+        [
+            "Global",
+            "  Encapsulate -> Class(com)",
+            "  Encapsulate -> Namespace(com)",
+            "    Encapsulate -> Class(Inner)",
+        ]
+    );
+}
+
+#[test]
+fn classes_declared_in_several_units_are_merged() {
+    let graph = new_project();
+    let root = build_project(
+        &[
+            "package demo; class Item { int id; class Part { int size; } }",
+            "package demo; class Item { String name() { return null; } class Part { } }",
+        ],
+        &graph,
+    );
+
+    assert_eq!(
+        render(&root),
+        [
+            "Global",
+            "  Encapsulate -> Namespace(demo)",
+            "    Encapsulate -> Class(Item)",
+            "      Attribute(id): int",
+            "      Encapsulate -> Class(Part)",
+            "        Attribute(size): int",
+            "      Function(name): String",
+        ]
+    );
+}
+
+#[test]
+fn members_are_not_merged_so_overloads_stay_distinct() {
+    let graph = new_project();
+    let root = build_project(
+        &["class Math { int max(int a) { return a; } long max(long a) { return a; } }"],
+        &graph,
+    );
+
+    assert_eq!(
+        render(&root),
+        [
+            "Global",
+            "  Encapsulate -> Class(Math)",
+            "    Function(max): int",
+            "    Function(max): long",
+        ]
+    );
+}
+
+#[test]
+fn a_project_has_one_root_and_frees_everything_on_drop() {
+    let graph = new_project();
+    let root = build_project(
+        &[
+            "package a.b; class First {}",
+            "package a.c; class Second {}",
+        ],
+        &graph,
+    );
+    assert!(Arc::ptr_eq(&root, graph.root()));
+
+    let weak_root = std::sync::Arc::downgrade(&root);
+    drop(root);
+    assert!(weak_root.upgrade().is_some());
+
+    drop(graph);
+    assert!(weak_root.upgrade().is_none());
+}
+
+#[test]
+fn print_graph_renders_the_readme_example() {
+    let graph = new_project();
+    let root = build_source(
+        r#"
+        package com.example;
+
+        class UserService {
+            private UserRepository repository;
+
+            public User findUser(String id) {
+                return repository.findById(id);
+            }
+        }
+        "#,
+        &graph,
+    );
+
+    assert_eq!(
+        print_graph(&root),
+        "\
+Global
+└── Encapsulate → Namespace(com)
+    └── Encapsulate → Namespace(example)
+        └── Encapsulate → Class(UserService)
+            ├── Attribute(repository): UserRepository → Undefined
+            └── Function(findUser): User → Undefined
+"
+    );
+}
+
+#[test]
+fn print_graph_draws_sibling_branches() {
+    let graph = new_project();
+    let root = build_project(
+        &[
+            "package a.b; class First { int x; }",
+            "package a.c; class Second {}",
+        ],
+        &graph,
+    );
+
+    assert_eq!(
+        print_graph(&root),
+        "\
+Global
+└── Encapsulate → Namespace(a)
+    ├── Encapsulate → Namespace(b)
+    │   └── Encapsulate → Class(First)
+    │       └── Attribute(x): int → Undefined
+    └── Encapsulate → Namespace(c)
+        └── Encapsulate → Class(Second)
+"
+    );
 }

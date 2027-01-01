@@ -10,7 +10,9 @@ use proc_macro2::TokenStream as TokenStream2;
 use quote::quote;
 use syn::parse::Parser;
 use syn::punctuated::Punctuated;
-use syn::{Fields, Ident, ItemStruct, Meta, Token, Type, parse_macro_input};
+use syn::{
+    Expr, ExprLit, Fields, Ident, ItemStruct, Lit, LitStr, Meta, Token, Type, parse_macro_input,
+};
 
 /// Name of the context parameter of generated structure and behavior constructors.
 const CONTEXT_PARAMETER: &str = "hugtak_context";
@@ -63,18 +65,48 @@ impl Kind {
 
 struct Options {
     constructor: bool,
+    /// `label = "..."`: format string of the generated `label()`.
+    label: Option<LitStr>,
+    /// `contains` (structures only): the structure contains its target.
+    contains: bool,
 }
 
-fn parse_options(attr: TokenStream) -> syn::Result<Options> {
-    let mut options = Options { constructor: true };
+fn parse_options(kind: Kind, attr: TokenStream) -> syn::Result<Options> {
+    let mut options = Options {
+        constructor: true,
+        label: None,
+        contains: false,
+    };
     let arguments = Punctuated::<Meta, Token![,]>::parse_terminated.parse(attr)?;
     for argument in arguments {
         match &argument {
             Meta::Path(path) if path.is_ident("no_constructor") => options.constructor = false,
+            Meta::Path(path) if path.is_ident("contains") => {
+                if !matches!(kind, Kind::Structure) {
+                    return Err(syn::Error::new_spanned(
+                        argument,
+                        "`contains` is only supported by #[structure]",
+                    ));
+                }
+                options.contains = true;
+            }
+            Meta::NameValue(pair) if pair.path.is_ident("label") => match &pair.value {
+                Expr::Lit(ExprLit {
+                    lit: Lit::Str(label),
+                    ..
+                }) => options.label = Some(label.clone()),
+                other => {
+                    return Err(syn::Error::new_spanned(
+                        other,
+                        "`label` expects a format string, such as \"Namespace({id})\"",
+                    ));
+                }
+            },
             _ => {
                 return Err(syn::Error::new_spanned(
                     argument,
-                    "unsupported Hugtak attribute argument; expected `no_constructor`",
+                    "unsupported Hugtak attribute argument; expected `no_constructor`, \
+                     `label = \"...\"` or `contains`",
                 ));
             }
         }
@@ -132,6 +164,33 @@ fn expand(kind: Kind, options: Options, mut item: ItemStruct) -> syn::Result<Tok
     let field_names: Vec<&Ident> = user_fields.iter().map(|(ident, _)| ident).collect();
     let field_types: Vec<&Type> = user_fields.iter().map(|(_, ty)| ty).collect();
 
+    // `label()`: the `label = "..."` format string, whose `{field}`
+    // placeholders capture the struct's own fields, or the type name.
+    let label = match &options.label {
+        Some(format) => quote! {
+            fn label(&self) -> ::std::string::String {
+                #[allow(unused_variables)]
+                let Self { #(#field_names,)* .. } = self;
+                ::std::format!(#format)
+            }
+        },
+        None => {
+            let type_name = name.to_string();
+            quote! {
+                fn label(&self) -> ::std::string::String {
+                    ::std::string::String::from(#type_name)
+                }
+            }
+        }
+    };
+    let contains = if options.contains {
+        quote! {
+            fn contains_other(&self) -> bool { true }
+        }
+    } else {
+        TokenStream2::new()
+    };
+
     let trait_impls = match kind {
         Kind::Node => quote! {
             impl #impl_generics ::hugtak_core::Visitable for #name #ty_generics #where_clause {
@@ -143,6 +202,7 @@ fn expand(kind: Kind, options: Options, mut item: ItemStruct) -> syn::Result<Tok
                 fn relations(&self) -> &::hugtak_core::RelationList { &self.relations }
                 fn clients(&self) -> &::hugtak_core::NodeClients { &self.clients }
                 fn as_any(&self) -> &dyn ::std::any::Any { self }
+                #label
             }
         },
         Kind::Structure => quote! {
@@ -157,6 +217,8 @@ fn expand(kind: Kind, options: Options, mut item: ItemStruct) -> syn::Result<Tok
                 fn other(&self) -> &::std::sync::RwLock<::hugtak_core::NodeRef> { &self.other }
                 fn clients(&self) -> &::hugtak_core::StructureClients { &self.clients }
                 fn as_any(&self) -> &dyn ::std::any::Any { self }
+                #label
+                #contains
             }
         },
         Kind::Behavior => quote! {
@@ -170,6 +232,7 @@ fn expand(kind: Kind, options: Options, mut item: ItemStruct) -> syn::Result<Tok
                 fn children(&self) -> &::hugtak_core::RelationList { &self.children }
                 fn other(&self) -> &::std::sync::RwLock<::hugtak_core::StructureRef> { &self.other }
                 fn as_any(&self) -> &dyn ::std::any::Any { self }
+                #label
             }
         },
     };
@@ -278,7 +341,7 @@ fn expand(kind: Kind, options: Options, mut item: ItemStruct) -> syn::Result<Tok
 
 fn run(kind: Kind, attr: TokenStream, input: TokenStream) -> TokenStream {
     let item = parse_macro_input!(input as ItemStruct);
-    match parse_options(attr).and_then(|options| expand(kind, options, item)) {
+    match parse_options(kind, attr).and_then(|options| expand(kind, options, item)) {
         Ok(tokens) => tokens.into(),
         Err(error) => error.to_compile_error().into(),
     }
@@ -287,7 +350,12 @@ fn run(kind: Kind, attr: TokenStream, input: TokenStream) -> TokenStream {
 /// Implements `Node`, injects private `relations` and `clients` fields, and
 /// generates `fn new(<fields>) -> Arc<Self>`.
 ///
-/// Pass `no_constructor` (`#[node(no_constructor)]`) to skip the constructor.
+/// Arguments:
+///
+/// - `no_constructor` skips the constructor.
+/// - `label = "..."` generates `label()` from a format string whose `{field}`
+///   placeholders read the struct's fields, as in `label = "Namespace({id})"`.
+///   Without it, `label()` returns the type name.
 #[proc_macro_attribute]
 pub fn node(attr: TokenStream, input: TokenStream) -> TokenStream {
     run(Kind::Node, attr, input)
@@ -300,7 +368,15 @@ pub fn node(attr: TokenStream, input: TokenStream) -> TokenStream {
 /// - `fn new(&Context, <fields>) -> Result<Arc<Self>, GraphError>`, targeting
 ///   `Undefined`.
 ///
-/// Pass `no_constructor` (`#[structure(no_constructor)]`) to skip both.
+/// Arguments:
+///
+/// - `no_constructor` skips both constructors.
+/// - `label = "..."` generates `label()` from a format string whose `{field}`
+///   placeholders read the struct's fields, as in `label = "Namespace({id})"`.
+///   Without it, `label()` returns the type name.
+/// - `contains` marks the structure as containing its target, like a
+///   directory entry or a namespace member: `contains_other()` returns `true`
+///   and graph printers show the target's subtree under the structure.
 #[proc_macro_attribute]
 pub fn structure(attr: TokenStream, input: TokenStream) -> TokenStream {
     run(Kind::Structure, attr, input)
@@ -313,7 +389,12 @@ pub fn structure(attr: TokenStream, input: TokenStream) -> TokenStream {
 /// - `fn new(&Context, <fields>) -> Result<Arc<Self>, GraphError>`, targeting
 ///   `Unbound`.
 ///
-/// Pass `no_constructor` (`#[behavior(no_constructor)]`) to skip both.
+/// Arguments:
+///
+/// - `no_constructor` skips both constructors.
+/// - `label = "..."` generates `label()` from a format string whose `{field}`
+///   placeholders read the struct's fields, as in `label = "Namespace({id})"`.
+///   Without it, `label()` returns the type name.
 #[proc_macro_attribute]
 pub fn behavior(attr: TokenStream, input: TokenStream) -> TokenStream {
     run(Kind::Behavior, attr, input)

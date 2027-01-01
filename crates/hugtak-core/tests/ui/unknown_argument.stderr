@@ -1,4 +1,4 @@
-error: unsupported Hugtak attribute argument; expected `no_constructor`
+error: unsupported Hugtak attribute argument; expected `no_constructor`, `label = "..."` or `contains`
  --> tests/ui/unknown_argument.rs:1:21
   |
 1 | #[hugtak_core::node(builder)]

@@ -10,7 +10,9 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError, RwLock, Weak};
 
 pub use hugtak_core_macros::{behavior, node, structure};
 
+mod print;
 pub mod visitor;
+pub use print::print_graph;
 pub use visitor::{Visitable, Visitor, walk_behavior, walk_node, walk_structure};
 
 pub type RelationList = RwLock<Vec<RelationRef>>;
@@ -59,6 +61,13 @@ pub trait Node: Visitable + Any + Send + Sync {
     fn relations(&self) -> &RelationList;
     fn clients(&self) -> &NodeClients;
     fn as_any(&self) -> &dyn Any;
+
+    /// A short human-readable description, used by [`print_graph`]. The
+    /// attribute macros generate it from `label = "..."`, or use the type
+    /// name.
+    fn label(&self) -> String {
+        short_type_name(std::any::type_name::<Self>())
+    }
 }
 
 pub trait Structure: Visitable + Any + Send + Sync {
@@ -67,6 +76,21 @@ pub trait Structure: Visitable + Any + Send + Sync {
     fn other(&self) -> &RwLock<NodeRef>;
     fn clients(&self) -> &StructureClients;
     fn as_any(&self) -> &dyn Any;
+
+    /// A short human-readable description, used by [`print_graph`]. The
+    /// attribute macros generate it from `label = "..."`, or use the type
+    /// name.
+    fn label(&self) -> String {
+        short_type_name(std::any::type_name::<Self>())
+    }
+
+    /// Whether this structure contains its `other` target, like a directory
+    /// entry or a namespace member, rather than merely referring to it.
+    /// Printers and [`contain`] follow containing structures into their
+    /// target. Set with `#[structure(contains)]`.
+    fn contains_other(&self) -> bool {
+        false
+    }
 }
 
 pub trait Behavior: Visitable + Any + Send + Sync {
@@ -74,6 +98,20 @@ pub trait Behavior: Visitable + Any + Send + Sync {
     fn children(&self) -> &RelationList;
     fn other(&self) -> &RwLock<StructureRef>;
     fn as_any(&self) -> &dyn Any;
+
+    /// A short human-readable description, used by [`print_graph`]. The
+    /// attribute macros generate it from `label = "..."`, or use the type
+    /// name.
+    fn label(&self) -> String {
+        short_type_name(std::any::type_name::<Self>())
+    }
+}
+
+/// The last path segment of a type name, without generic arguments:
+/// `my_crate::model::Namespace` becomes `Namespace`.
+fn short_type_name(name: &str) -> String {
+    let name = name.split('<').next().unwrap_or(name);
+    name.rsplit("::").next().unwrap_or(name).to_owned()
 }
 
 /// Internal ownership anchor for the shared `Unbound` sentinel.
@@ -279,7 +317,16 @@ impl From<RelationRef> for GraphObject {
     }
 }
 
-/// Owns graph objects and releases them all when dropped.
+/// The root of a [`Graph`] created without an explicit root.
+#[node]
+pub struct Root;
+
+/// A graph: a root node, a [`Context`], and objects kept alive until the
+/// graph is dropped, then released.
+///
+/// Every graph has a root, [`Root`] unless one is given with
+/// [`Graph::with_root`]. Build the graph under it, merging subtrees with
+/// [`contain`], and render it with [`Graph::print`].
 ///
 /// Parent-to-child links and `other` targets are both strong, so graphs with
 /// cycles through `other` are only freed after a [`Parent::release`]. A
@@ -308,6 +355,7 @@ impl From<RelationRef> for GraphObject {
 ///
 /// let graph = Graph::new();
 /// let class: NodeRef = Class::new();
+/// // Not attached under the root: keep it alive through the graph.
 /// let create: StructureRef = Method::new(graph.context())?;
 /// hugtak_core::set_structure_other(&create, &class)?;
 /// class.attach(&create)?; // class -> create -> class
@@ -322,6 +370,7 @@ impl From<RelationRef> for GraphObject {
 /// ```
 pub struct Graph {
     context: Context,
+    root: NodeRef,
     objects: Mutex<Vec<GraphObject>>,
 }
 
@@ -332,17 +381,39 @@ impl Default for Graph {
 }
 
 impl Graph {
-    /// Creates an empty graph with a new [`Context`].
+    /// Creates an empty graph with a [`Root`] root and a new [`Context`].
     pub fn new() -> Self {
         Self::with_context(Context::new())
     }
 
-    /// Creates an empty graph using an existing [`Context`].
+    /// Creates an empty graph with a [`Root`] root, using an existing
+    /// [`Context`].
     pub fn with_context(context: Context) -> Self {
+        Self::with_context_and_root(context, Root::new())
+    }
+
+    /// Creates an empty graph under `root`, with a new [`Context`].
+    pub fn with_root(root: NodeRef) -> Self {
+        Self::with_context_and_root(Context::new(), root)
+    }
+
+    /// Creates an empty graph under `root`, using an existing [`Context`].
+    pub fn with_context_and_root(context: Context, root: NodeRef) -> Self {
         Self {
             context,
+            root,
             objects: Mutex::new(Vec::new()),
         }
+    }
+
+    /// The root of the graph. It is kept alive and released with the graph.
+    pub fn root(&self) -> &NodeRef {
+        &self.root
+    }
+
+    /// Renders the graph under its root as a tree; see [`print_graph`].
+    pub fn print(&self) -> String {
+        print_graph(&self.root)
     }
 
     /// The context whose placeholders this graph's relations start on.
@@ -363,7 +434,8 @@ impl Graph {
             .push(object.clone().into());
     }
 
-    /// Number of registered objects.
+    /// Number of objects registered with [`Graph::add`], not counting the
+    /// root.
     pub fn len(&self) -> usize {
         self.objects
             .lock()
@@ -387,7 +459,82 @@ impl Drop for Graph {
         for object in objects {
             release_subtree(object);
         }
+        release_subtree(GraphObject::Node(self.root.clone()));
     }
+}
+
+/// Returns the node contained by `parent` with the same type and
+/// [`label`](Node::label) as `node`, or attaches `node` under `parent` and
+/// returns it.
+///
+/// This is how subtrees are merged: adding `Namespace(com)` twice under the
+/// same parent gives one namespace. Only containing structures
+/// ([`Structure::contains_other`]) are searched. `relation` builds the
+/// structure that attaches a new node; it must be a containing structure
+/// targeting the node it is given, or later calls will not find it.
+///
+/// ```
+/// use hugtak_core::{contain, node, structure, Graph, NodeRef, StructureRef};
+///
+/// #[node(label = "Package({name})")]
+/// struct Package {
+///     name: String,
+/// }
+/// #[structure(contains)]
+/// struct Member;
+///
+/// let graph = Graph::new();
+/// let first = contain(graph.root(), Package::new("com".into()), Member::new_with_other)?;
+/// let second = contain(graph.root(), Package::new("com".into()), Member::new_with_other)?;
+/// assert!(std::sync::Arc::ptr_eq(&first, &second));
+/// assert_eq!(graph.root().relations().read().unwrap().len(), 1);
+/// # Ok::<(), hugtak_core::GraphError>(())
+/// ```
+pub fn contain<N, S, F>(parent: &NodeRef, node: Arc<N>, relation: F) -> Result<NodeRef, GraphError>
+where
+    N: Node,
+    S: Structure,
+    F: FnOnce(&NodeRef) -> Result<Arc<S>, GraphError>,
+{
+    let node: NodeRef = node;
+    if let Some(existing) = find_contained(parent, node.as_ref())? {
+        return Ok(existing);
+    }
+    let structure: StructureRef = relation(&node)?;
+    debug_assert!(
+        structure.contains_other(),
+        "contain() needs a containing structure, marked #[structure(contains)]"
+    );
+    parent.attach(&structure)?;
+    Ok(node)
+}
+
+/// Finds the node contained by `parent` with the same type and label as
+/// `node`.
+fn find_contained(parent: &NodeRef, node: &dyn Node) -> Result<Option<NodeRef>, GraphError> {
+    let kind = Any::type_id(node.as_any());
+    let label = node.label();
+    let relations = parent
+        .relations()
+        .read()
+        .map_err(|_| GraphError::LockPoisoned)?;
+    for relation in relations.iter() {
+        let RelationRef::Structure(structure) = relation else {
+            continue;
+        };
+        if !structure.contains_other() {
+            continue;
+        }
+        let target = structure
+            .other()
+            .read()
+            .map_err(|_| GraphError::LockPoisoned)?
+            .clone();
+        if Any::type_id(target.as_any()) == kind && target.label() == label {
+            return Ok(Some(target));
+        }
+    }
+    Ok(None)
 }
 
 impl GraphObject {

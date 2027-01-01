@@ -1,54 +1,82 @@
-//! Build the initial Hugtak graph from a parsed Java compilation unit.
+//! Build the Hugtak declaration graph of a Java project.
+//!
+//! The graph itself, its root, subtree merging and printing come from
+//! `hugtak_core`; this module only maps Java declarations onto the model of
+//! [`crate::model`].
 
-use hugtak_core::{Context, Graph, GraphError, NodeRef, Parent, StructureRef};
+use hugtak_core::{Context, Graph, GraphError, NodeRef, Parent, StructureRef, contain};
 
 use crate::java::{ClassMember, CompilationUnit, InterfaceMember, TypeDeclaration};
 use crate::model::{Attribute, Class, Encapsulate, Function, Global, Namespace};
 
-/// Builds a declaration-only graph from one Java compilation unit.
+/// Creates an empty project graph whose root is a `Global` node.
 ///
-/// Package and type containment is represented with `Encapsulate` structures.
-/// Fields and methods are represented with `Attribute` and `Function`
-/// structures. Type names are retained as text, while their graph targets use
-/// the graph context's shared `Undefined` node until type resolution is
-/// implemented.
+/// Add compilation units with [`add`], and print the result with
+/// `Graph::print`. The graph frees everything, cycles included, when
+/// dropped.
 ///
-/// The returned root is registered in `graph`, which keeps the whole
-/// declaration graph alive and releases it when dropped. Once types are
-/// resolved, members will target their own enclosing classes; the graph
-/// frees those cycles too.
-pub fn build(unit: &CompilationUnit, graph: &Graph) -> Result<NodeRef, GraphError> {
+/// ```
+/// # use hugtak_lang::graph::{add, new_project};
+/// # use hugtak_lang::java::parse;
+/// let graph = new_project();
+/// add(&graph, &parse("package com.example; class A {}").unwrap())?;
+/// add(&graph, &parse("package com.example; class B {}").unwrap())?;
+/// assert_eq!(
+///     graph.print(),
+///     "\
+/// Global
+/// └── Encapsulate → Namespace(com)
+///     └── Encapsulate → Namespace(example)
+///         ├── Encapsulate → Class(A)
+///         └── Encapsulate → Class(B)
+/// "
+/// );
+/// # Ok::<(), hugtak_core::GraphError>(())
+/// ```
+pub fn new_project() -> Graph {
+    Graph::with_root(Global::new())
+}
+
+/// Adds the declarations of one Java compilation unit under the root of
+/// `graph`.
+///
+/// Package and type containment is represented with `Encapsulate`
+/// structures, fields and methods with `Attribute` and `Function`
+/// structures. Every subtree is merged by name with what the graph already
+/// holds (see `hugtak_core::contain`): two files of `com.example` share the
+/// same `Namespace(com)` and `Namespace(example)` nodes, and a class declared
+/// in several units, or a nested class declared in several declarations of
+/// its outer class, is one `Class` node holding the members of every
+/// declaration. A class and a namespace with the same name stay apart.
+/// Members are not merged, so overloaded methods stay distinct. Types of the
+/// default package go directly under the root.
+///
+/// Type names are retained as text, while their graph targets use the graph
+/// context's shared `Undefined` node until type resolution is implemented.
+pub fn add(graph: &Graph, unit: &CompilationUnit) -> Result<(), GraphError> {
     let context = graph.context();
-    let root: NodeRef = Global::new();
-    graph.add(&root);
-
-    let package = unit.package.as_ref().map(|package| package.name.as_str());
-    let package_node = package
-        .filter(|name| !name.is_empty())
-        .map(|name| build_package(&root, name))
-        .transpose()?
-        .unwrap_or_else(|| root.clone());
-
+    let package_node = match unit.package.as_ref().map(|package| package.name.as_str()) {
+        Some(name) if !name.is_empty() => namespace(graph.root(), name)?,
+        _ => graph.root().clone(),
+    };
     for declaration in &unit.types {
         build_type(&package_node, declaration, context)?;
     }
-
-    Ok(root)
+    Ok(())
 }
 
-fn build_package(root: &NodeRef, package: &str) -> Result<NodeRef, GraphError> {
+/// Returns the innermost namespace of `package` under `root`, reusing the
+/// namespaces that already exist and creating the missing ones.
+fn namespace(root: &NodeRef, package: &str) -> Result<NodeRef, GraphError> {
     let mut parent = root.clone();
     for segment in package.split('.').filter(|part| !part.is_empty()) {
-        let namespace: NodeRef = Namespace::new(segment.to_owned());
-        encapsulate(&parent, &namespace)?;
-        parent = namespace;
+        parent = contain(
+            &parent,
+            Namespace::new(segment.to_owned()),
+            Encapsulate::new_with_other,
+        )?;
     }
     Ok(parent)
-}
-
-fn encapsulate(parent: &NodeRef, child: &NodeRef) -> Result<(), GraphError> {
-    let relation: StructureRef = Encapsulate::new_with_other(child)?;
-    parent.attach(&relation)
 }
 
 fn add_attribute(
@@ -76,8 +104,11 @@ fn build_type(
     declaration: &TypeDeclaration,
     context: &Context,
 ) -> Result<(), GraphError> {
-    let class: NodeRef = Class::new(declaration.name().to_owned());
-    encapsulate(parent, &class)?;
+    let class = contain(
+        parent,
+        Class::new(declaration.name().to_owned()),
+        Encapsulate::new_with_other,
+    )?;
 
     match declaration {
         TypeDeclaration::Class(value) => {

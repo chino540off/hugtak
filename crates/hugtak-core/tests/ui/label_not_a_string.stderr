@@ -1,0 +1,5 @@
+error: `label` expects a format string, such as "Namespace({id})"
+ --> tests/ui/label_not_a_string.rs:1:29
+  |
+1 | #[hugtak_core::node(label = 42)]
+  |                             ^^
