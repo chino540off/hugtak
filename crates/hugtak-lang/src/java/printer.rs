@@ -68,10 +68,10 @@ impl Printer<'_> {
             self.output.push_str("  ");
         }
         self.output.push_str(label);
-        if self.options.show_spans {
-            if let Some(span) = span {
-                let _ = write!(self.output, " @{}..{}", span.start, span.end);
-            }
+        if self.options.show_spans
+            && let Some(span) = span
+        {
+            let _ = write!(self.output, " @{}..{}", span.start, span.end);
         }
         self.output.push('\n');
     }

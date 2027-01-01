@@ -40,7 +40,7 @@ impl Default for JavaSourceLevel {
 }
 
 /// Configuration applied by the Java parser.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct JavaParserOptions {
     /// Java language release to target.
     pub source_level: JavaSourceLevel,
@@ -50,13 +50,4 @@ pub struct JavaParserOptions {
     /// Keeping this separate from source_level prevents preview features
     /// from being enabled implicitly by selecting a recent Java release.
     pub enable_preview_features: bool,
-}
-
-impl Default for JavaParserOptions {
-    fn default() -> Self {
-        Self {
-            source_level: JavaSourceLevel::default(),
-            enable_preview_features: false,
-        }
-    }
 }

@@ -238,6 +238,9 @@ pub struct InterfaceDeclaration {
     pub members: Vec<InterfaceMember>,
 }
 
+// Syntax tree enums keep their variants inline so they can be matched
+// directly; boxing the largest ones would change the public AST.
+#[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum InterfaceMember {
     Field(super::ast::FieldDeclaration),
