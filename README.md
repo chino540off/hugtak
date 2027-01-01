@@ -42,14 +42,16 @@ let root = build_some_graph(&context)?;
 root.release();
 ```
 
-A `Graph` does this automatically. It carries a `Context`, keeps every object
-registered with `graph.add(&object)` alive, and releases them all when it is
-dropped, including subtrees that were detached along the way:
+A `Graph` does this automatically. It has a root node (`Root`, or the one
+given to `Graph::with_root`), carries a `Context`, keeps every object
+registered with `graph.add(&object)` alive, and releases the root and every
+registered object when it is dropped, including subtrees that were detached
+along the way:
 
 ```rust
 let graph = Graph::new();
 let person: NodeRef = Person::new("Ada".into());
-graph.add(&person);
+graph.add(&person); // kept alive by the graph, though not under its root
 let car: StructureRef = Car::new(graph.context(), "Analytical Engine Motors".into())?;
 person.attach(&car)?;
 // ...
@@ -58,6 +60,33 @@ drop(graph); // releases and frees everything nothing else holds
 
 `hugtak_lang::graph::build` takes a `&Graph` and registers the root it builds
 in it.
+
+## Labels, containment and printing
+
+Every graph object has a `label()`, the type name unless the macro is given
+a format string over the struct's fields, and a structure can be marked as
+containing its target:
+
+```rust
+#[node(label = "Namespace({id})")]
+pub struct Namespace { pub id: String }
+
+#[structure(contains)]
+pub struct Encapsulate {}
+```
+
+`hugtak_core::contain(parent, node, Encapsulate::new_with_other)` returns the
+node already contained by `parent` with the same type and label, or attaches
+`node`: language front-ends merge subtrees this way. `print_graph(root)`, or
+`graph.print()`, renders any graph as a tree of labels, following containing
+structures into their target and showing other targets after an arrow:
+
+```text
+Global
+└── Encapsulate → Namespace(com)
+    └── Encapsulate → Class(UserService)
+        └── Attribute(repository): UserRepository → Undefined
+```
 
 ## Placeholders
 
