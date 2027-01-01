@@ -4,9 +4,12 @@
 //! `parse_*` functions to the others with `pub(super)` visibility.
 
 mod annotations;
-mod declarations;
+mod compilation_unit;
 mod expressions;
+mod members;
+mod parameters;
 mod statements;
+mod type_declarations;
 mod types;
 
 use pest::error::{InputLocation, LineColLocation};
@@ -16,8 +19,9 @@ use pest_derive::Parser;
 
 use super::ast::*;
 use super::options::JavaParserOptions;
-use declarations::{parse_import, parse_module, parse_package, parse_type_declaration};
+use compilation_unit::{parse_import, parse_module, parse_package};
 use expressions::parse_expression_node;
+use type_declarations::parse_type_declaration;
 
 #[derive(Parser)]
 #[grammar = "src/java/grammar.pest"]
