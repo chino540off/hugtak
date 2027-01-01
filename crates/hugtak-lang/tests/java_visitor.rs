@@ -3,9 +3,9 @@
 use std::ops::ControlFlow;
 
 use hugtak_lang::java::{
-    parse, walk_compilation_unit, Annotation, AnnotationExpression, ClassDeclaration,
-    CompilationUnit, FieldDeclaration, InstanceInitializerBlock, JavaVisitor, MethodDeclaration,
-    ReceiverParameter, StaticInitializerBlock, TypeDeclaration,
+    Annotation, AnnotationExpression, ClassDeclaration, CompilationUnit, FieldDeclaration,
+    InstanceInitializerBlock, JavaVisitor, MethodDeclaration, ReceiverParameter,
+    StaticInitializerBlock, TypeDeclaration, parse, walk_compilation_unit,
 };
 
 #[derive(Default)]
@@ -75,10 +75,12 @@ fn visits_receiver_parameters() {
         ControlFlow::Continue(())
     );
 
-    assert!(recorder
-        .events
-        .iter()
-        .any(|event| event == "receiver:Example"));
+    assert!(
+        recorder
+            .events
+            .iter()
+            .any(|event| event == "receiver:Example")
+    );
 }
 
 #[test]
@@ -90,10 +92,12 @@ fn visits_varargs_ellipsis_annotations() {
         ControlFlow::Continue(())
     );
 
-    assert!(recorder
-        .events
-        .iter()
-        .any(|event| event == "annotation:Ellipsis"));
+    assert!(
+        recorder
+            .events
+            .iter()
+            .any(|event| event == "annotation:Ellipsis")
+    );
 }
 
 #[test]

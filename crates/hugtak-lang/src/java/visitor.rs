@@ -756,7 +756,7 @@ pub fn walk_throw_statement<V: JavaVisitor>(
     v: &mut V,
     n: &ThrowStatement,
 ) -> ControlFlow<V::Break> {
-    v.visit_expression(&n.expression_ast.as_ref().expect("parsed throw expression"))?;
+    v.visit_expression(n.expression_ast.as_ref().expect("parsed throw expression"))?;
     ControlFlow::Continue(())
 }
 

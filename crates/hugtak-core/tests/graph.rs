@@ -6,12 +6,13 @@ mod common;
 use std::sync::Arc;
 
 use hugtak_core::{
-    attach_behavior, attach_structure, attach_to_behavior, attach_to_structure, detach_relation,
-    set_behavior_other, set_structure_other, Context, GraphError, NodeRef, ParentRef, RelationRef,
+    Context, GraphError, NodeRef, ParentRef, RelationRef, attach_behavior, attach_structure,
+    attach_to_behavior, attach_to_structure, detach_relation, set_behavior_other,
+    set_structure_other,
 };
 use rstest::rstest;
 
-use common::{context, make_behavior, make_node, make_structure, test_node, TestNode};
+use common::{TestNode, context, make_behavior, make_node, make_structure, test_node};
 
 #[rstest]
 fn attachment_works_for_each_parent_kind(test_node: (Arc<TestNode>, NodeRef), context: Context) {
@@ -349,7 +350,7 @@ fn graph_errors_are_displayable_errors() {
 
 #[test]
 fn prune_clients_reports_poisoned_locks_instead_of_panicking() {
-    use std::panic::{catch_unwind, AssertUnwindSafe};
+    use std::panic::{AssertUnwindSafe, catch_unwind};
 
     let context = Context::new();
     let (_node, node) = make_node("target");

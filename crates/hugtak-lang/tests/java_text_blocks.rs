@@ -1,6 +1,6 @@
 #![cfg(feature = "java")]
 
-use hugtak_lang::java::{parse, parse_expression, ClassMember, ExpressionKind, TypeDeclaration};
+use hugtak_lang::java::{ClassMember, ExpressionKind, TypeDeclaration, parse, parse_expression};
 
 #[test]
 fn parses_text_block_literals_and_preserves_source_spans() {

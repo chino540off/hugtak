@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError, RwLock, Weak};
 pub use hugtak_core_macros::{behavior, node, structure};
 
 pub mod visitor;
-pub use visitor::{walk_behavior, walk_node, walk_structure, Visitable, Visitor};
+pub use visitor::{Visitable, Visitor, walk_behavior, walk_node, walk_structure};
 
 pub type RelationList = RwLock<Vec<RelationRef>>;
 pub type NodeClients = RwLock<Vec<Weak<dyn Structure>>>;

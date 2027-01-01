@@ -7,7 +7,7 @@ use std::sync::Arc;
 use hugtak_core::{Context, GraphError, Parent, ParentRef, Relation, RelationRef};
 use rstest::rstest;
 
-use common::{context, make_behavior, make_node, make_structure};
+use common::{MyType, context, make_behavior, make_node, make_structure};
 
 fn parent_is(relation_parent: &Option<ParentRef>, expected: &ParentRef) -> bool {
     match (relation_parent, expected) {
@@ -273,17 +273,7 @@ fn allows_a_cycle_closed_through_an_other_target(context: Context) {
 /// `class MyType { MyType create() { var ret = new MyType(); return ret; } }`
 #[rstest]
 fn models_a_method_returning_its_own_class(context: Context) {
-    let (_class, class) = make_node("MyType");
-    let (_create, create) = make_structure("create", &context);
-    let (_ret, ret) = make_structure("ret", &context);
-    let (_reference, reference) = make_behavior("return ret", &context);
-    hugtak_core::set_structure_other(&create, &class).unwrap();
-    hugtak_core::set_structure_other(&ret, &class).unwrap();
-    hugtak_core::set_behavior_other(&reference, &ret).unwrap();
-
-    class.attach(&create).unwrap();
-    create.attach(&ret).unwrap();
-    create.attach(&reference).unwrap();
+    let MyType { class, create, .. } = MyType::build(&context);
 
     assert_eq!(class.relations().read().unwrap().len(), 1);
     assert_eq!(create.children().read().unwrap().len(), 2);

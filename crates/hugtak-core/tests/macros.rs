@@ -4,8 +4,8 @@
 use std::sync::Arc;
 
 use hugtak_core::{
-    behavior, node, set_structure_other, structure, Behavior, BehaviorRef, Context, Node, NodeRef,
-    Parent, Structure, StructureRef,
+    BehaviorRef, Context, NodeRef, Parent, StructureRef, behavior, node, set_structure_other,
+    structure,
 };
 
 #[node]

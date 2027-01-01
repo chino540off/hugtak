@@ -1,0 +1,5 @@
+error: field `other` is reserved by #[behavior]; Hugtak manages it automatically
+ --> tests/ui/reserved_behavior_field.rs:3:5
+  |
+3 |     other: u8,
+  |     ^^^^^

@@ -5,8 +5,8 @@ use std::sync::Arc;
 use clap::{Parser, Subcommand};
 use hugtak_core::{Node, RelationRef};
 use hugtak_fs::{Directory, JavaFile};
-use hugtak_lang::java::{print_java_ast, JavaAstPrinterOptions};
-use hugtak_lang::utils::{parse_source, Language, ParsedUnit};
+use hugtak_lang::java::{JavaAstPrinterOptions, print_java_ast};
+use hugtak_lang::utils::{Language, ParsedUnit, parse_source};
 
 #[derive(Debug, Parser)]
 #[command(name = "hugtak", version, about = "Inspect and parse source projects")]

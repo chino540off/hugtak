@@ -1,6 +1,6 @@
 #![cfg(feature = "java")]
 
-use hugtak_lang::java::{parse, print_java_ast, JavaAstPrinterOptions};
+use hugtak_lang::java::{JavaAstPrinterOptions, parse, print_java_ast};
 
 #[test]
 fn prints_a_stable_golden_tree_for_a_generic_class() {

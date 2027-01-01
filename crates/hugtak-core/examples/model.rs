@@ -7,7 +7,7 @@
 #![allow(dead_code)]
 
 use hugtak_core::{
-    behavior, node, structure, BehaviorRef, Graph, GraphError, NodeRef, Parent, StructureRef,
+    BehaviorRef, Graph, GraphError, NodeRef, Parent, StructureRef, behavior, node, structure,
 };
 
 #[node]

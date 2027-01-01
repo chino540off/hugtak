@@ -8,30 +8,30 @@ use std::ops::ControlFlow;
 
 use super::visitor::JavaVisitor;
 use super::{
-    walk_annotation, walk_annotation_argument, walk_annotation_expression, walk_annotation_member,
-    walk_annotation_value, walk_assert_statement, walk_block_statement, walk_catch_clause,
-    walk_class, walk_class_member, walk_constructor, walk_do_while_statement, walk_empty_statement,
-    walk_enhanced_for_statement, walk_enum, walk_enum_constant, walk_expression_statement,
-    walk_field, walk_for_statement, walk_if_statement, walk_instance_initializer_block,
-    walk_interface, walk_interface_member, walk_java_type, walk_jump_statement,
-    walk_labeled_statement, walk_lambda_parameter, walk_local_variable_declaration, walk_method,
-    walk_module, walk_package, walk_parameter, walk_receiver_parameter, walk_record,
-    walk_record_component, walk_return_statement, walk_statement, walk_static_initializer_block,
-    walk_switch_case, walk_switch_expression, walk_switch_expression_case,
-    walk_switch_expression_label, walk_switch_label, walk_switch_pattern, walk_switch_statement,
-    walk_synchronized_statement, walk_throw_statement, walk_try_statement, walk_type_argument,
-    walk_type_declaration, walk_type_header, walk_type_parameter, walk_variable_declarator,
-    walk_while_statement, walk_yield_statement, Annotation, AnnotationArgument,
-    AnnotationDeclaration, AnnotationMember, AnnotationValue, AssertStatement, BlockStatement,
-    CatchClause, ClassDeclaration, ClassMember, CompilationUnit, ConstructorDeclaration,
-    DoWhileStatement, EmptyStatement, EnhancedForStatement, EnumConstant, EnumDeclaration,
-    ExpressionStatement, FieldDeclaration, ForStatement, IfStatement, ImportDeclaration,
-    InstanceInitializerBlock, InterfaceDeclaration, InterfaceMember, JavaType, JumpStatement,
-    LabeledStatement, LocalVariableDeclaration, MethodDeclaration, Modifier, ModuleDeclaration,
-    ModuleDirective, PackageDeclaration, Parameter, ReceiverParameter, RecordComponent,
-    RecordDeclaration, ReturnStatement, SourceSpan, Statement, StaticInitializerBlock, SwitchCase,
-    SwitchLabel, SwitchStatement, SynchronizedStatement, ThrowStatement, TryStatement,
-    TypeArgument, TypeDeclaration, TypeHeader, TypeParameter, VariableDeclarator, WhileStatement,
+    Annotation, AnnotationArgument, AnnotationDeclaration, AnnotationMember, AnnotationValue,
+    AssertStatement, BlockStatement, CatchClause, ClassDeclaration, ClassMember, CompilationUnit,
+    ConstructorDeclaration, DoWhileStatement, EmptyStatement, EnhancedForStatement, EnumConstant,
+    EnumDeclaration, ExpressionStatement, FieldDeclaration, ForStatement, IfStatement,
+    ImportDeclaration, InstanceInitializerBlock, InterfaceDeclaration, InterfaceMember, JavaType,
+    JumpStatement, LabeledStatement, LocalVariableDeclaration, MethodDeclaration, Modifier,
+    ModuleDeclaration, ModuleDirective, PackageDeclaration, Parameter, ReceiverParameter,
+    RecordComponent, RecordDeclaration, ReturnStatement, SourceSpan, Statement,
+    StaticInitializerBlock, SwitchCase, SwitchLabel, SwitchStatement, SynchronizedStatement,
+    ThrowStatement, TryStatement, TypeArgument, TypeDeclaration, TypeHeader, TypeParameter,
+    VariableDeclarator, WhileStatement, walk_annotation, walk_annotation_argument,
+    walk_annotation_expression, walk_annotation_member, walk_annotation_value,
+    walk_assert_statement, walk_block_statement, walk_catch_clause, walk_class, walk_class_member,
+    walk_constructor, walk_do_while_statement, walk_empty_statement, walk_enhanced_for_statement,
+    walk_enum, walk_enum_constant, walk_expression_statement, walk_field, walk_for_statement,
+    walk_if_statement, walk_instance_initializer_block, walk_interface, walk_interface_member,
+    walk_java_type, walk_jump_statement, walk_labeled_statement, walk_lambda_parameter,
+    walk_local_variable_declaration, walk_method, walk_module, walk_package, walk_parameter,
+    walk_receiver_parameter, walk_record, walk_record_component, walk_return_statement,
+    walk_statement, walk_static_initializer_block, walk_switch_case, walk_switch_expression,
+    walk_switch_expression_case, walk_switch_expression_label, walk_switch_label,
+    walk_switch_pattern, walk_switch_statement, walk_synchronized_statement, walk_throw_statement,
+    walk_try_statement, walk_type_argument, walk_type_declaration, walk_type_header,
+    walk_type_parameter, walk_variable_declarator, walk_while_statement, walk_yield_statement,
 };
 
 /// Options controlling optional details in structural AST output.
@@ -68,10 +68,10 @@ impl Printer<'_> {
             self.output.push_str("  ");
         }
         self.output.push_str(label);
-        if self.options.show_spans {
-            if let Some(span) = span {
-                let _ = write!(self.output, " @{}..{}", span.start, span.end);
-            }
+        if self.options.show_spans
+            && let Some(span) = span
+        {
+            let _ = write!(self.output, " @{}..{}", span.start, span.end);
         }
         self.output.push('\n');
     }

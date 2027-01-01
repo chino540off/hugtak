@@ -136,6 +136,9 @@ pub struct BlockStatement {
 }
 
 /// A statement node currently supported by the incremental statement parser.
+// Syntax tree enums keep their variants inline so they can be matched
+// directly; boxing the largest ones would change the public AST.
+#[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Statement {
     Block(BlockStatement),

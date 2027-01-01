@@ -3,73 +3,34 @@
 
 mod common;
 
-use std::sync::{Arc, Weak};
+use std::sync::Arc;
 
 use hugtak_core::{
-    set_behavior_other, set_structure_other, Behavior, BehaviorRef, Context, Node, NodeRef, Parent,
-    ParentRef, Relation, Structure, StructureRef,
+    BehaviorRef, Context, Parent, ParentRef, Relation, StructureRef, set_structure_other,
 };
 use rstest::rstest;
 
-use common::{context, make_behavior, make_node, make_structure};
-
-/// Weak handles to every object of the `MyType` example.
-struct MyTypeGraph {
-    class: Weak<dyn Node>,
-    create: Weak<dyn Structure>,
-    ret: Weak<dyn Structure>,
-    reference: Weak<dyn Behavior>,
-}
-
-impl MyTypeGraph {
-    fn all_freed(&self) -> bool {
-        self.class.upgrade().is_none()
-            && self.create.upgrade().is_none()
-            && self.ret.upgrade().is_none()
-            && self.reference.upgrade().is_none()
-    }
-}
-
-/// Builds `class MyType { MyType create() { var ret = new MyType(); return ret; } }`
-/// and returns the class node (the only strong handle left) with weak handles
-/// to every object.
-fn my_type(context: &Context) -> (NodeRef, MyTypeGraph) {
-    let (_class, class) = make_node("MyType");
-    let (_create, create) = make_structure("create", context);
-    let (_ret, ret) = make_structure("ret", context);
-    let (_reference, reference) = make_behavior("return ret", context);
-    set_structure_other(&create, &class).unwrap();
-    set_structure_other(&ret, &class).unwrap();
-    set_behavior_other(&reference, &ret).unwrap();
-    class.attach(&create).unwrap();
-    create.attach(&ret).unwrap();
-    create.attach(&reference).unwrap();
-
-    let weak = MyTypeGraph {
-        class: Arc::downgrade(&class),
-        create: Arc::downgrade(&create),
-        ret: Arc::downgrade(&ret),
-        reference: Arc::downgrade(&reference),
-    };
-    (class, weak)
-}
+use common::{MyType, context, make_behavior, make_node, make_structure};
 
 #[rstest]
 fn release_frees_a_graph_with_cycles_through_other(context: Context) {
-    let (class, graph) = my_type(&context);
+    let my_type = MyType::build(&context);
+    let weak = my_type.downgrade();
+    let class = my_type.into_class();
 
     class.release();
     drop(class);
 
-    assert!(graph.all_freed());
+    assert!(weak.all_freed());
 }
 
 #[rstest]
 fn without_release_the_cycle_survives_its_last_handle(context: Context) {
-    let (class, graph) = my_type(&context);
+    let my_type = MyType::build(&context);
+    let weak = my_type.downgrade();
 
-    drop(class);
-    let class = graph
+    drop(my_type);
+    let class = weak
         .class
         .upgrade()
         .expect("the cycle keeps the class alive");
@@ -77,7 +38,7 @@ fn without_release_the_cycle_survives_its_last_handle(context: Context) {
     // A leaked cycle can still be released from any handle into it.
     class.release();
     drop(class);
-    assert!(graph.all_freed());
+    assert!(weak.all_freed());
 }
 
 #[rstest]

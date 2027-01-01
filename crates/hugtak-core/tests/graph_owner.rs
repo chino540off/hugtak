@@ -4,41 +4,25 @@ mod common;
 
 use std::sync::Arc;
 
-use hugtak_core::{
-    set_behavior_other, set_structure_other, Context, Graph, GraphObject, Parent, Relation,
-    RelationRef,
-};
+use hugtak_core::{Context, Graph, GraphObject, Parent, Relation, RelationRef, set_behavior_other};
 
-use common::{make_behavior, make_node, make_structure};
+use common::{MyType, make_behavior, make_node, make_structure};
 
 #[test]
 fn keeps_registered_objects_alive_and_frees_their_cycles_on_drop() {
     let graph = Graph::new();
-    let (_class, class) = make_node("MyType");
-    let (_create, create) = make_structure("create", graph.context());
-    let (_ret, ret) = make_structure("ret", graph.context());
-    let (_reference, reference) = make_behavior("return ret", graph.context());
-    set_structure_other(&create, &class).unwrap();
-    set_structure_other(&ret, &class).unwrap();
-    set_behavior_other(&reference, &ret).unwrap();
-    class.attach(&create).unwrap();
-    create.attach(&ret).unwrap();
-    create.attach(&reference).unwrap();
-    graph.add(&class);
+    let my_type = MyType::build(graph.context());
+    graph.add(&my_type.class);
 
-    let weak_class = Arc::downgrade(&class);
-    let weak_reference = Arc::downgrade(&reference);
-    drop((
-        _class, class, _create, create, _ret, ret, _reference, reference,
-    ));
+    let weak = my_type.downgrade();
+    drop(my_type);
 
-    assert!(weak_class.upgrade().is_some());
-    assert!(weak_reference.upgrade().is_some());
+    assert!(weak.class.upgrade().is_some());
+    assert!(weak.reference.upgrade().is_some());
 
     drop(graph);
 
-    assert!(weak_class.upgrade().is_none());
-    assert!(weak_reference.upgrade().is_none());
+    assert!(weak.all_freed());
 }
 
 #[test]

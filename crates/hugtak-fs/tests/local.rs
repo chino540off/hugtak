@@ -37,8 +37,8 @@ fn walks_nested_directories_and_files() {
         .unwrap()
         .iter()
         .find_map(|relation| match relation {
-            RelationRef::Structure(link) => (link_target_path(Arc::clone(&link))
-                == std::path::PathBuf::from("src"))
+            RelationRef::Structure(link) => (link_target_path(Arc::clone(link))
+                == std::path::Path::new("src"))
             .then(|| link.other().read().unwrap().clone()),
             RelationRef::Behavior(_) => None,
         })
@@ -132,7 +132,7 @@ fn link_target_is_owned_by_the_hugtak_structure() {
 
     let root = hugtak_fs::local::walk(temporary_directory.path()).unwrap();
     let link = match &root.relations().read().unwrap()[0] {
-        RelationRef::Structure(link) => Arc::clone(&link),
+        RelationRef::Structure(link) => Arc::clone(link),
         RelationRef::Behavior(_) => panic!("expected a filesystem link"),
     };
     let target = link.other().read().unwrap().clone();

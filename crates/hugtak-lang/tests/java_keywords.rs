@@ -3,7 +3,7 @@
 //! Keywords must be complete words: an identifier that merely starts with a
 //! keyword (`assertEquals`, `returnValue`, `publicKey`, ...) is an identifier.
 
-use hugtak_lang::java::{parse, ClassMember, SourceSpan, Statement, TypeDeclaration, Visibility};
+use hugtak_lang::java::{ClassMember, SourceSpan, Statement, TypeDeclaration, Visibility, parse};
 
 /// Parses `body` as the body of a method and returns its statements.
 fn statements(body: &str) -> (String, Vec<Statement>) {

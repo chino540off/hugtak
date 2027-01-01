@@ -1,0 +1,5 @@
+error: field `parent` is reserved by #[structure]; Hugtak manages it automatically
+ --> tests/ui/reserved_structure_field.rs:3:5
+  |
+3 |     parent: u8,
+  |     ^^^^^^

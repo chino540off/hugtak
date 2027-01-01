@@ -12,9 +12,9 @@ mod statements;
 mod type_declarations;
 mod types;
 
+use pest::Parser;
 use pest::error::{InputLocation, LineColLocation};
 use pest::iterators::Pair;
-use pest::Parser;
 use pest_derive::Parser;
 
 use super::ast::*;

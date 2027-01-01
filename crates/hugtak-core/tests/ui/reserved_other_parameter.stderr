@@ -1,0 +1,5 @@
+error: field `hugtak_other` is reserved by #[behavior]; Hugtak manages it automatically
+ --> tests/ui/reserved_other_parameter.rs:3:5
+  |
+3 |     hugtak_other: u8,
+  |     ^^^^^^^^^^^^

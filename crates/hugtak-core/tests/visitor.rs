@@ -3,7 +3,7 @@ mod common;
 use std::ops::ControlFlow;
 
 use hugtak_core::{
-    walk_behavior, walk_node, walk_structure, Behavior, Context, Node, Parent, Structure, Visitor,
+    Behavior, Context, Node, Parent, Structure, Visitor, walk_behavior, walk_node, walk_structure,
 };
 use rstest::rstest;
 
@@ -41,21 +41,27 @@ fn each_walk_helper_dispatches_to_the_matching_callback(context: Context) {
     behavior_ref.attach(&nested_ref).unwrap();
 
     let mut visitor = RecordingVisitor::default();
-    assert!(walk_node(node_ref.as_ref(), &mut visitor)
-        .unwrap()
-        .is_continue());
+    assert!(
+        walk_node(node_ref.as_ref(), &mut visitor)
+            .unwrap()
+            .is_continue()
+    );
     assert_eq!(visitor.0, ["structure"]);
 
     visitor.0.clear();
-    assert!(walk_structure(structure_ref.as_ref(), &mut visitor)
-        .unwrap()
-        .is_continue());
+    assert!(
+        walk_structure(structure_ref.as_ref(), &mut visitor)
+            .unwrap()
+            .is_continue()
+    );
     assert_eq!(visitor.0, ["behavior"]);
 
     visitor.0.clear();
-    assert!(walk_behavior(behavior_ref.as_ref(), &mut visitor)
-        .unwrap()
-        .is_continue());
+    assert!(
+        walk_behavior(behavior_ref.as_ref(), &mut visitor)
+            .unwrap()
+            .is_continue()
+    );
     assert_eq!(visitor.0, ["structure"]);
 }
 
@@ -79,7 +85,7 @@ fn walk_propagates_control_flow_break(context: Context) {
 
 #[test]
 fn walk_reports_poisoned_child_list_locks() {
-    use std::panic::{catch_unwind, AssertUnwindSafe};
+    use std::panic::{AssertUnwindSafe, catch_unwind};
 
     let (node, node_ref) = make_node("poisoned");
     let _ = catch_unwind(AssertUnwindSafe(|| {

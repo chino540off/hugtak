@@ -202,12 +202,28 @@ This is a foundation, not yet a complete graph runtime:
 
 ## Build
 
-Requires a current stable Rust toolchain:
+Requires Rust 1.88 or newer, the oldest release that builds the whole
+dependency tree (the workspace uses the 2024 edition):
 
 ```sh
 cargo test --workspace
 cargo run -p hugtak-core --example model
 ```
+
+CI runs on pushes to `master` and on pull requests. It checks formatting,
+`cargo clippy -- -D warnings`, the test suite with several feature sets, every
+feature combination (`cargo hack --feature-powerset`), the documentation
+(`RUSTDOCFLAGS=-D warnings cargo doc`), and a build with Rust 1.88. To run the
+same lint locally:
+
+```sh
+cargo clippy --workspace --all-targets --all-features -- -D warnings
+```
+
+The macro compile-fail tests (`crates/hugtak-core/tests/compile_fail.rs`)
+compare compiler errors with the `.stderr` files in `tests/ui/`. When a new
+Rust release changes the wording, regenerate them with
+`TRYBUILD=overwrite cargo test -p hugtak-core --test compile_fail`.
 
 ## Design invariant
 

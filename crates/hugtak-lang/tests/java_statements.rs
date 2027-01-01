@@ -3,9 +3,9 @@
 use std::ops::ControlFlow;
 
 use hugtak_lang::java::{
-    parse, print_java_ast, walk_block_statement, walk_compilation_unit, walk_statement,
     BlockStatement, ClassMember, ExpressionKind, JavaAstPrinterOptions, JavaVisitor,
-    LocalVariableDeclaration, Statement, TypeDeclaration,
+    LocalVariableDeclaration, Statement, TypeDeclaration, parse, print_java_ast,
+    walk_block_statement, walk_compilation_unit, walk_statement,
 };
 
 #[test]
@@ -70,10 +70,12 @@ fn visitor_traverses_method_constructor_and_initializer_blocks() {
 
     // Four body blocks and four nested blocks, visited in source order.
     assert_eq!(visitor.0.len(), 8);
-    assert!(visitor
-        .0
-        .windows(2)
-        .all(|pair| pair[0].span.start < pair[1].span.start));
+    assert!(
+        visitor
+            .0
+            .windows(2)
+            .all(|pair| pair[0].span.start < pair[1].span.start)
+    );
 }
 
 #[test]
