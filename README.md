@@ -58,9 +58,6 @@ person.attach(&car)?;
 drop(graph); // releases and frees everything nothing else holds
 ```
 
-`hugtak_lang::graph::build` takes a `&Graph` and registers the root it builds
-in it.
-
 ## Labels, containment and printing
 
 Every graph object has a `label()`, the type name unless the macro is given
