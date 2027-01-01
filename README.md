@@ -37,9 +37,9 @@ emptying the child lists under the root is enough to let Rust free
 everything. Relations you still hold stay valid, detached.
 
 ```rust
-let graph = hugtak_lang::graph::build(&unit, &context)?;
+let root = build_some_graph(&context)?;
 // ... use the graph ...
-graph.release();
+root.release();
 ```
 
 A `Graph` does this automatically. It carries a `Context`, keeps every object
@@ -55,6 +55,9 @@ person.attach(&car)?;
 // ...
 drop(graph); // releases and frees everything nothing else holds
 ```
+
+`hugtak_lang::graph::build` takes a `&Graph` and registers the root it builds
+in it.
 
 ## Placeholders
 

@@ -2,14 +2,14 @@
 
 use std::sync::Arc;
 
-use hugtak_core::{Context, NodeRef, RelationRef};
+use hugtak_core::{Graph, NodeRef, RelationRef};
 use hugtak_lang::graph::build;
 use hugtak_lang::java::parse;
 use hugtak_lang::model::{Attribute, Class, Encapsulate, Function, Global, Namespace};
 
-fn build_source(source: &str, context: &Context) -> NodeRef {
+fn build_source(source: &str, graph: &Graph) -> NodeRef {
     let unit = parse(source).expect("source parses");
-    build(&unit, context).expect("graph builds")
+    build(&unit, graph).expect("graph builds")
 }
 
 fn node_label(node: &NodeRef) -> String {
@@ -63,7 +63,7 @@ fn render_relations(node: &NodeRef, depth: usize, lines: &mut Vec<String>) {
 
 #[test]
 fn builds_the_readme_example() {
-    let context = Context::new();
+    let graph = Graph::new();
     let root = build_source(
         r#"
         package com.example;
@@ -76,7 +76,7 @@ fn builds_the_readme_example() {
             }
         }
         "#,
-        &context,
+        &graph,
     );
 
     assert_eq!(
@@ -94,8 +94,8 @@ fn builds_the_readme_example() {
 
 #[test]
 fn places_types_without_a_package_directly_under_global() {
-    let context = Context::new();
-    let root = build_source("class First {} class Second {}", &context);
+    let graph = Graph::new();
+    let root = build_source("class First {} class Second {}", &graph);
 
     assert_eq!(
         render(&root),
@@ -109,7 +109,7 @@ fn places_types_without_a_package_directly_under_global() {
 
 #[test]
 fn covers_every_kind_of_type_declaration() {
-    let context = Context::new();
+    let graph = Graph::new();
     let root = build_source(
         r#"
         package shapes;
@@ -126,7 +126,7 @@ fn covers_every_kind_of_type_declaration() {
         record Point(int x, int y) { int sum() { return x + y; } }
         @interface Marker { String value(); }
         "#,
-        &context,
+        &graph,
     );
 
     assert_eq!(
@@ -156,9 +156,9 @@ fn covers_every_kind_of_type_declaration() {
 
 #[test]
 fn unresolved_members_target_undefined_and_are_registered_as_its_clients() {
-    let context = Context::new();
+    let graph = Graph::new();
     let source = "class Holder { Value value; Value get() { return value; } }";
-    let root = build_source(source, &context);
+    let root = build_source(source, &graph);
 
     let encapsulate = match &root.relations().read().unwrap()[0] {
         RelationRef::Structure(structure) => structure.clone(),
@@ -168,7 +168,7 @@ fn unresolved_members_target_undefined_and_are_registered_as_its_clients() {
     let members = class.relations().read().unwrap().clone();
     assert_eq!(members.len(), 2);
 
-    let undefined = context.undefined();
+    let undefined = graph.context().undefined();
     let undefined_clients: Vec<_> = undefined
         .clients()
         .read()
@@ -182,7 +182,7 @@ fn unresolved_members_target_undefined_and_are_registered_as_its_clients() {
             panic!("expected member structures");
         };
         let target = member.other().read().unwrap().clone();
-        assert!(context.is_undefined(target.as_ref()));
+        assert!(graph.context().is_undefined(target.as_ref()));
         assert!(undefined_clients
             .iter()
             .any(|client| Arc::ptr_eq(client, &member)));
@@ -192,8 +192,8 @@ fn unresolved_members_target_undefined_and_are_registered_as_its_clients() {
 
 #[test]
 fn encapsulate_targets_keep_their_reverse_client_link() {
-    let context = Context::new();
-    let root = build_source("package demo; class Item {}", &context);
+    let graph = Graph::new();
+    let root = build_source("package demo; class Item {}", &graph);
 
     let namespace_link = match &root.relations().read().unwrap()[0] {
         RelationRef::Structure(structure) => structure.clone(),
@@ -204,4 +204,28 @@ fn encapsulate_targets_keep_their_reverse_client_link() {
     let clients = namespace.clients().read().unwrap();
     assert_eq!(clients.len(), 1);
     assert!(Arc::ptr_eq(&clients[0].upgrade().unwrap(), &namespace_link));
+}
+
+#[test]
+fn the_graph_owns_the_declaration_graph_and_frees_it_on_drop() {
+    let graph = Graph::new();
+    let root = build_source("package demo; class Item { Item next; }", &graph);
+    assert_eq!(graph.len(), 1);
+
+    let weak_root = std::sync::Arc::downgrade(&root);
+    let namespace = match &root.relations().read().unwrap()[0] {
+        RelationRef::Structure(structure) => structure.other().read().unwrap().clone(),
+        RelationRef::Behavior(_) => panic!("expected an Encapsulate structure"),
+    };
+    let weak_namespace = std::sync::Arc::downgrade(&namespace);
+    drop((root, namespace));
+
+    // The caller dropped its handles: the graph keeps everything alive.
+    assert!(weak_root.upgrade().is_some());
+    assert!(weak_namespace.upgrade().is_some());
+
+    drop(graph);
+
+    assert!(weak_root.upgrade().is_none());
+    assert!(weak_namespace.upgrade().is_none());
 }
