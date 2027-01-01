@@ -42,6 +42,20 @@ let graph = hugtak_lang::graph::build(&unit, &context)?;
 graph.release();
 ```
 
+A `Graph` does this automatically. It carries a `Context`, keeps every object
+registered with `graph.add(&object)` alive, and releases them all when it is
+dropped, including subtrees that were detached along the way:
+
+```rust
+let graph = Graph::new();
+let person: NodeRef = Person::new("Ada".into());
+graph.add(&person);
+let car: StructureRef = Car::new(graph.context(), "Analytical Engine Motors".into())?;
+person.attach(&car)?;
+// ...
+drop(graph); // releases and frees everything nothing else holds
+```
+
 ## Placeholders
 
 Each `Context` owns exactly one `Undefined` node and one `Unbound` structure:
@@ -161,9 +175,10 @@ impl Visitor for CountingVisitor {
 
 This is a foundation, not yet a complete graph runtime:
 
-1. The context owns the singleton placeholders, but ordinary graph objects are
-   currently owned by the application. A future `Graph`/arena owner should
-   keep all live nodes and relations alive without introducing IDs.
+1. The context owns the singleton placeholders. Ordinary graph objects are
+   owned by the application, or by a `Graph` that keeps registered objects
+   alive and releases them when dropped. Registration is explicit: objects are
+   not added to a `Graph` automatically.
 2. Core attachment functions maintain both parent/children directions:
    `Parent::attach` (a method on any node, structure or behavior; the child is
    any structure or behavior), `Relation::detach` (a method on any structure or

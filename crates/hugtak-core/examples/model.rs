@@ -7,7 +7,7 @@
 #![allow(dead_code)]
 
 use hugtak_core::{
-    behavior, node, structure, BehaviorRef, GraphError, NodeRef, Parent, StructureRef,
+    behavior, node, structure, BehaviorRef, Graph, GraphError, NodeRef, Parent, StructureRef,
 };
 
 #[node]
@@ -35,17 +35,24 @@ fn poisoned<T>(_: T) -> GraphError {
 }
 
 fn main() -> Result<(), GraphError> {
+    // The graph keeps registered objects alive and releases them when dropped.
+    let graph = Graph::new();
+
     // The macros inject the graph fields and generate these constructors.
     let person: NodeRef = Person::new("Ada".into());
     let car_type: NodeRef = CarType::new("Car".into());
+    graph.add(&person);
+    graph.add(&car_type);
 
     // When the target is known, create the relation pointing at it directly.
     let car: StructureRef = Car::new_with_other(&car_type, "Analytical Engine Motors".into())?;
     person.attach(&car)?;
 
-    // `attach` (from the `Parent` trait) works on nodes, structures and behaviors.
+    // `attach` (from the `Parent` trait) works on nodes, structures and
+    // behaviors. Driving the car is a behavior of the car that targets the car
+    // itself: a cycle through `other`, released when `graph` is dropped.
     let driving: BehaviorRef = Driving::new_with_other(&car, 88.0)?;
-    person.attach(&driving)?;
+    car.attach(&driving)?;
 
     let relations = person.relations().read().map_err(poisoned)?.len();
     let car_type_clients = car_type.clients().read().map_err(poisoned)?.len();
