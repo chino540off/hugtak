@@ -303,6 +303,26 @@ structural AST and a summary; parse errors are reported while other files
 continue to be processed, and any parse failure makes the command exit non-zero.
 No persistent model is written.
 
+`hugtak model print` takes the same arguments as `parse` and prints only the
+declaration graph of every parsed file, merged into one project
+(`hugtak_lang::graph::new_project` and `add`, printed by `Graph::print`):
+
+```sh
+cargo run -p hugtak-cli -- model print ./src
+```
+
+```text
+Global
+└── Encapsulate → Namespace(com)
+    └── Encapsulate → Namespace(example)
+        ├── Encapsulate → Class(UserService)
+        │   └── Function(findUser): User → Undefined
+        └── Encapsulate → Class(UserRepository)
+```
+
+Files that fail to parse are reported on stderr and make the command exit
+non-zero; the graph of the other files is still printed.
+
 ## Status
 
 Early architecture draft (`0.1.0`). APIs are expected to evolve.
