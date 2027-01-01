@@ -343,7 +343,7 @@ fn graph_errors_are_displayable_errors() {
     );
     assert_eq!(
         GraphError::Cycle.to_string(),
-        "relation would own its own parent"
+        "relation would become its own ancestor"
     );
 }
 

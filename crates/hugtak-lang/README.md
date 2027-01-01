@@ -25,8 +25,17 @@ Hugtak core graph.
 ## Java graph builder
 
 With the `java` feature enabled, `hugtak_lang::graph::build` accepts a parsed
-`CompilationUnit` and a `hugtak_core::Context`, and returns the root
-`NodeRef`.
+`CompilationUnit` and a `hugtak_core::Graph`, and returns the root `NodeRef`.
+The root is registered in the graph, which keeps the declaration graph alive
+and frees it, cycles included, when it is dropped. New relations start on the
+graph context's placeholders.
+
+```rust
+let graph = hugtak_core::Graph::new();
+let root = hugtak_lang::graph::build(&unit, &graph)?;
+// ... use `root` ...
+drop(graph); // frees the whole declaration graph
+```
 
 The builder currently handles:
 

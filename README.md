@@ -23,12 +23,41 @@ Ownership is split as follows. No numeric IDs are used.
 | `clients` | target → relations targeting it | non-owning (`Weak`) |
 
 A relation therefore keeps its target alive (the filesystem model relies on
-this: a directory's `Link` structures own its child nodes). The owning edges
-must stay acyclic, otherwise the objects involved are never freed.
-`attach` and `reparent_relation` reject a parent that the relation already
-owns (`GraphError::Cycle`); `set_structure_other` and `set_behavior_other` do
-not check yet, so a relation must not target something that owns it. Parent and
-target slots are interior-mutable so the core can maintain both directions.
+this: a directory's `Link` structures own its child nodes). Cycles through
+`other` are allowed and expected: in a code graph, a method of `MyType`
+returning `MyType` targets its own enclosing class. Parent-to-child links must
+form a tree: `attach` and `reparent_relation` reject making a relation its own
+ancestor (`GraphError::Cycle`). Parent and target slots are interior-mutable so
+the core can maintain both directions.
+
+Because both edges are strong, a graph with cycles through `other` is not
+freed when its root is dropped. Call `root.release()` (a `Parent` method) when
+you are done with it: every cycle goes through a parent-to-child link, so
+emptying the child lists under the root is enough to let Rust free
+everything. Relations you still hold stay valid, detached.
+
+```rust
+let root = build_some_graph(&context)?;
+// ... use the graph ...
+root.release();
+```
+
+A `Graph` does this automatically. It carries a `Context`, keeps every object
+registered with `graph.add(&object)` alive, and releases them all when it is
+dropped, including subtrees that were detached along the way:
+
+```rust
+let graph = Graph::new();
+let person: NodeRef = Person::new("Ada".into());
+graph.add(&person);
+let car: StructureRef = Car::new(graph.context(), "Analytical Engine Motors".into())?;
+person.attach(&car)?;
+// ...
+drop(graph); // releases and frees everything nothing else holds
+```
+
+`hugtak_lang::graph::build` takes a `&Graph` and registers the root it builds
+in it.
 
 ## Placeholders
 
@@ -99,9 +128,7 @@ person.attach(&car)?;
 // Target not known yet: start on the `Unbound` placeholder, retarget later.
 let driving: BehaviorRef = Driving::new(&context, 88.0)?;
 set_behavior_other(&driving, &car)?;
-// The parent can be a node, a structure or a behavior, but not `car`: driving
-// owns its target, so attaching it under car would be an ownership cycle.
-person.attach(&driving)?;
+car.attach(&driving)?; // the parent can be a node, a structure or a behavior
 ```
 
 `attach` is a method of the `Parent` trait, implemented for `NodeRef`,
@@ -151,9 +178,10 @@ impl Visitor for CountingVisitor {
 
 This is a foundation, not yet a complete graph runtime:
 
-1. The context owns the singleton placeholders, but ordinary graph objects are
-   currently owned by the application. A future `Graph`/arena owner should
-   keep all live nodes and relations alive without introducing IDs.
+1. The context owns the singleton placeholders. Ordinary graph objects are
+   owned by the application, or by a `Graph` that keeps registered objects
+   alive and releases them when dropped. Registration is explicit: objects are
+   not added to a `Graph` automatically.
 2. Core attachment functions maintain both parent/children directions:
    `Parent::attach` (a method on any node, structure or behavior; the child is
    any structure or behavior), `Relation::detach` (a method on any structure or

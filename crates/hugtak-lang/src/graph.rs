@@ -1,6 +1,6 @@
 //! Build the initial Hugtak graph from a parsed Java compilation unit.
 
-use hugtak_core::{Context, GraphError, NodeRef, Parent, StructureRef};
+use hugtak_core::{Context, Graph, GraphError, NodeRef, Parent, StructureRef};
 
 use crate::java::{ClassMember, CompilationUnit, InterfaceMember, TypeDeclaration};
 use crate::model::{Attribute, Class, Encapsulate, Function, Global, Namespace};
@@ -10,9 +10,17 @@ use crate::model::{Attribute, Class, Encapsulate, Function, Global, Namespace};
 /// Package and type containment is represented with `Encapsulate` structures.
 /// Fields and methods are represented with `Attribute` and `Function`
 /// structures. Type names are retained as text, while their graph targets use
-/// the context's shared `Undefined` node until type resolution is implemented.
-pub fn build(unit: &CompilationUnit, context: &Context) -> Result<NodeRef, GraphError> {
+/// the graph context's shared `Undefined` node until type resolution is
+/// implemented.
+///
+/// The returned root is registered in `graph`, which keeps the whole
+/// declaration graph alive and releases it when dropped. Once types are
+/// resolved, members will target their own enclosing classes; the graph
+/// frees those cycles too.
+pub fn build(unit: &CompilationUnit, graph: &Graph) -> Result<NodeRef, GraphError> {
+    let context = graph.context();
     let root: NodeRef = Global::new();
+    graph.add(&root);
 
     let package = unit.package.as_ref().map(|package| package.name.as_str());
     let package_node = package
