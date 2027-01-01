@@ -59,6 +59,13 @@ pub trait Node: Visitable + Any + Send + Sync {
     fn relations(&self) -> &RelationList;
     fn clients(&self) -> &NodeClients;
     fn as_any(&self) -> &dyn Any;
+
+    /// A short human-readable description, used by [`print_graph`]. The
+    /// attribute macros generate it from `label = "..."`, or use the type
+    /// name.
+    fn label(&self) -> String {
+        short_type_name(std::any::type_name::<Self>())
+    }
 }
 
 pub trait Structure: Visitable + Any + Send + Sync {
@@ -67,6 +74,21 @@ pub trait Structure: Visitable + Any + Send + Sync {
     fn other(&self) -> &RwLock<NodeRef>;
     fn clients(&self) -> &StructureClients;
     fn as_any(&self) -> &dyn Any;
+
+    /// A short human-readable description, used by [`print_graph`]. The
+    /// attribute macros generate it from `label = "..."`, or use the type
+    /// name.
+    fn label(&self) -> String {
+        short_type_name(std::any::type_name::<Self>())
+    }
+
+    /// Whether this structure contains its `other` target, like a directory
+    /// entry or a namespace member, rather than merely referring to it.
+    /// Printers and [`contain`] follow containing structures into their
+    /// target. Set with `#[structure(contains)]`.
+    fn contains_other(&self) -> bool {
+        false
+    }
 }
 
 pub trait Behavior: Visitable + Any + Send + Sync {
@@ -74,6 +96,20 @@ pub trait Behavior: Visitable + Any + Send + Sync {
     fn children(&self) -> &RelationList;
     fn other(&self) -> &RwLock<StructureRef>;
     fn as_any(&self) -> &dyn Any;
+
+    /// A short human-readable description, used by [`print_graph`]. The
+    /// attribute macros generate it from `label = "..."`, or use the type
+    /// name.
+    fn label(&self) -> String {
+        short_type_name(std::any::type_name::<Self>())
+    }
+}
+
+/// The last path segment of a type name, without generic arguments:
+/// `my_crate::model::Namespace` becomes `Namespace`.
+fn short_type_name(name: &str) -> String {
+    let name = name.split('<').next().unwrap_or(name);
+    name.rsplit("::").next().unwrap_or(name).to_owned()
 }
 
 /// Internal ownership anchor for the shared `Unbound` sentinel.

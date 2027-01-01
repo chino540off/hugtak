@@ -1,0 +1,5 @@
+error: `contains` is only supported by #[structure]
+ --> tests/ui/contains_on_node.rs:1:21
+  |
+1 | #[hugtak_core::node(contains)]
+  |                     ^^^^^^^^
