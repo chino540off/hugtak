@@ -1,0 +1,5 @@
+error: field `hugtak_context` is reserved by #[structure]; Hugtak manages it automatically
+ --> tests/ui/reserved_context_parameter.rs:3:5
+  |
+3 |     hugtak_context: u8,
+  |     ^^^^^^^^^^^^^^

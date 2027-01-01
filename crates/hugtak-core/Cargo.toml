@@ -9,3 +9,4 @@ hugtak-core-macros = { path = "macros" }
 
 [dev-dependencies]
 rstest = "0.26"
+trybuild = "1"

@@ -1,0 +1,5 @@
+error: unsupported Hugtak attribute argument; expected `no_constructor`
+ --> tests/ui/unknown_argument.rs:1:21
+  |
+1 | #[hugtak_core::node(builder)]
+  |                     ^^^^^^^

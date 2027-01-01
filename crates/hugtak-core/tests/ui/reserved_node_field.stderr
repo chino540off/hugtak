@@ -1,0 +1,5 @@
+error: field `relations` is reserved by #[node]; Hugtak manages it automatically
+ --> tests/ui/reserved_node_field.rs:3:5
+  |
+3 |     relations: u8,
+  |     ^^^^^^^^^
