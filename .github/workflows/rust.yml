@@ -83,15 +83,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      # Resolve dependencies with a recent Cargo, preferring versions that
-      # support the workspace `rust-version`.
+      # Resolve dependencies with a recent Cargo. The workspace uses resolver
+      # 3, which prefers versions that support its `rust-version`.
       - uses: dtolnay/rust-toolchain@stable
       - name: Resolve MSRV-compatible dependencies
         run: cargo update
-        env:
-          CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS: fallback
       # Keep in sync with `rust-version` in the workspace Cargo.toml.
-      - uses: dtolnay/rust-toolchain@1.82
+      - uses: dtolnay/rust-toolchain@1.88
       - uses: Swatinem/rust-cache@v2
       - name: Check with the MSRV
-        run: cargo +1.82 check --workspace --all-features
+        run: cargo +1.88 check --workspace --all-features

@@ -202,7 +202,8 @@ This is a foundation, not yet a complete graph runtime:
 
 ## Build
 
-Requires Rust 1.82 or newer (the workspace `rust-version`):
+Requires Rust 1.88 or newer, the oldest release that builds the whole
+dependency tree (the workspace uses the 2024 edition):
 
 ```sh
 cargo test --workspace
@@ -212,7 +213,7 @@ cargo run -p hugtak-core --example model
 CI runs on pushes to `master` and on pull requests. It checks formatting,
 `cargo clippy -- -D warnings`, the test suite with several feature sets, every
 feature combination (`cargo hack --feature-powerset`), the documentation
-(`RUSTDOCFLAGS=-D warnings cargo doc`), and a build with Rust 1.82. To run the
+(`RUSTDOCFLAGS=-D warnings cargo doc`), and a build with Rust 1.88. To run the
 same lint locally:
 
 ```sh

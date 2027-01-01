@@ -52,9 +52,11 @@ fn parse_accepts_a_single_java_file_without_scanning_siblings() {
         "{}",
         String::from_utf8_lossy(&output.stderr)
     );
-    assert!(String::from_utf8(output.stdout)
-        .unwrap()
-        .contains("Class SingleFile"));
+    assert!(
+        String::from_utf8(output.stdout)
+            .unwrap()
+            .contains("Class SingleFile")
+    );
 }
 
 #[test]
@@ -93,9 +95,11 @@ fn parse_rejects_revision_for_local_sources() {
     let _ = std::fs::remove_dir_all(&root);
 
     assert!(!output.status.success());
-    assert!(String::from_utf8(output.stderr)
-        .unwrap()
-        .contains("--revision can only be used"));
+    assert!(
+        String::from_utf8(output.stderr)
+            .unwrap()
+            .contains("--revision can only be used")
+    );
 }
 
 #[test]

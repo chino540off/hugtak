@@ -3,8 +3,8 @@
 mod support;
 
 use hugtak_lang::java::{
-    parse, parse_with_options, ClassMember, JavaParserOptions, JavaSourceLevel, Modifier,
-    TypeArgument, TypeDeclaration, Visibility,
+    ClassMember, JavaParserOptions, JavaSourceLevel, Modifier, TypeArgument, TypeDeclaration,
+    Visibility, parse, parse_with_options,
 };
 use rstest::rstest;
 use support::java::java_parser_options;

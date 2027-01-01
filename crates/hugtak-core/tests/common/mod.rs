@@ -6,8 +6,8 @@
 use std::sync::{Arc, Weak};
 
 use hugtak_core::{
-    behavior, node, set_behavior_other, set_structure_other, structure, Behavior, BehaviorRef,
-    Context, Node, NodeRef, Parent, Structure, StructureRef,
+    Behavior, BehaviorRef, Context, Node, NodeRef, Parent, Structure, StructureRef, behavior, node,
+    set_behavior_other, set_structure_other, structure,
 };
 
 #[node]

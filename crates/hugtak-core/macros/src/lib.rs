@@ -10,7 +10,7 @@ use proc_macro2::TokenStream as TokenStream2;
 use quote::quote;
 use syn::parse::Parser;
 use syn::punctuated::Punctuated;
-use syn::{parse_macro_input, Fields, Ident, ItemStruct, Meta, Token, Type};
+use syn::{Fields, Ident, ItemStruct, Meta, Token, Type, parse_macro_input};
 
 /// Name of the context parameter of generated structure and behavior constructors.
 const CONTEXT_PARAMETER: &str = "hugtak_context";
@@ -75,7 +75,7 @@ fn parse_options(attr: TokenStream) -> syn::Result<Options> {
                 return Err(syn::Error::new_spanned(
                     argument,
                     "unsupported Hugtak attribute argument; expected `no_constructor`",
-                ))
+                ));
             }
         }
     }

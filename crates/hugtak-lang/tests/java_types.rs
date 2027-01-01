@@ -1,8 +1,8 @@
 #![cfg(feature = "java")]
 
 use hugtak_lang::java::{
-    parse, AnnotationExpressionKind, AnnotationValue, ClassMember, TypeArgument, TypeDeclaration,
-    TypeKind,
+    AnnotationExpressionKind, AnnotationValue, ClassMember, TypeArgument, TypeDeclaration,
+    TypeKind, parse,
 };
 
 #[test]
@@ -214,40 +214,48 @@ fn parses_interface_enum_and_record_members_as_structured_nodes() {
     let TypeDeclaration::Interface(contract) = &unit.types[0] else {
         panic!("expected interface");
     };
-    assert!(contract
-        .members
-        .iter()
-        .any(|member| matches!(member, InterfaceMember::Field(field) if field.name == "VERSION")));
+    assert!(
+        contract.members.iter().any(
+            |member| matches!(member, InterfaceMember::Field(field) if field.name == "VERSION")
+        )
+    );
     assert!(contract.members.iter().any(
         |member| matches!(member, InterfaceMember::Method(method) if method.name == "execute")
     ));
     assert!(contract.members.iter().any(|member| matches!(member, InterfaceMember::Method(method) if method.name == "description" && method.body.is_some() && method.modifiers.contains(&Modifier::Default))));
-    assert!(contract
-        .members
-        .iter()
-        .any(|member| matches!(member, InterfaceMember::NestedType(ty) if ty.name() == "Nested")));
+    assert!(
+        contract.members.iter().any(
+            |member| matches!(member, InterfaceMember::NestedType(ty) if ty.name() == "Nested")
+        )
+    );
 
     let TypeDeclaration::Enum(state) = &unit.types[1] else {
         panic!("expected enum");
     };
     assert_eq!(state.constants.len(), 2);
-    assert!(state
-        .members
-        .iter()
-        .any(|member| matches!(member, ClassMember::Field(field) if field.name == "code")));
-    assert!(state
-        .members
-        .iter()
-        .any(|member| matches!(member, ClassMember::Method(method) if method.name == "code")));
+    assert!(
+        state
+            .members
+            .iter()
+            .any(|member| matches!(member, ClassMember::Field(field) if field.name == "code"))
+    );
+    assert!(
+        state
+            .members
+            .iter()
+            .any(|member| matches!(member, ClassMember::Method(method) if method.name == "code"))
+    );
 
     let TypeDeclaration::Record(point) = &unit.types[2] else {
         panic!("expected record");
     };
     assert_eq!(point.components.len(), 2);
-    assert!(point
-        .members
-        .iter()
-        .any(|member| matches!(member, ClassMember::Method(method) if method.name == "sum")));
+    assert!(
+        point
+            .members
+            .iter()
+            .any(|member| matches!(member, ClassMember::Method(method) if method.name == "sum"))
+    );
 }
 
 #[test]
@@ -401,14 +409,18 @@ fn parses_enum_constant_arguments_bodies_and_record_compact_constructors() {
     };
     assert_eq!(operation.constants.len(), 2);
     assert!(operation.constants[0].arguments.is_some());
-    assert!(operation.constants[0]
-        .members
-        .iter()
-        .any(|member| matches!(member, ClassMember::Method(method) if method.name == "apply")));
-    assert!(operation
-        .members
-        .iter()
-        .any(|member| matches!(member, ClassMember::Method(method) if method.name == "code")));
+    assert!(
+        operation.constants[0]
+            .members
+            .iter()
+            .any(|member| matches!(member, ClassMember::Method(method) if method.name == "apply"))
+    );
+    assert!(
+        operation
+            .members
+            .iter()
+            .any(|member| matches!(member, ClassMember::Method(method) if method.name == "code"))
+    );
 
     let TypeDeclaration::Record(pair) = &unit.types[1] else {
         panic!("expected record");
@@ -466,10 +478,12 @@ fn preserves_annotations_on_members_parameters_and_nested_declarations() {
         })
         .unwrap();
     assert_eq!(field.annotations[0].name, "FieldTag");
-    assert!(field.annotations[0]
-        .span
-        .as_str(&unit.source.text)
-        .contains("@FieldTag"));
+    assert!(
+        field.annotations[0]
+            .span
+            .as_str(&unit.source.text)
+            .contains("@FieldTag")
+    );
 
     let method = service
         .members
@@ -578,9 +592,11 @@ fn preserves_multiple_annotations_and_modifier_combinations() {
         ["TypeA", "TypeB"]
     );
     assert_eq!(class.visibility, hugtak_lang::java::Visibility::Public);
-    assert!(class
-        .modifiers
-        .contains(&hugtak_lang::java::Modifier::Final));
+    assert!(
+        class
+            .modifiers
+            .contains(&hugtak_lang::java::Modifier::Final)
+    );
 
     let field = class
         .members

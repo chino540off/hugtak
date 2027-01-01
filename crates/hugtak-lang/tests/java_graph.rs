@@ -183,9 +183,11 @@ fn unresolved_members_target_undefined_and_are_registered_as_its_clients() {
         };
         let target = member.other().read().unwrap().clone();
         assert!(graph.context().is_undefined(target.as_ref()));
-        assert!(undefined_clients
-            .iter()
-            .any(|client| Arc::ptr_eq(client, &member)));
+        assert!(
+            undefined_clients
+                .iter()
+                .any(|client| Arc::ptr_eq(client, &member))
+        );
         assert!(member.parent().read().unwrap().is_some());
     }
 }

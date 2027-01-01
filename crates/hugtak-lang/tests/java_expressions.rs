@@ -3,8 +3,8 @@
 use std::ops::ControlFlow;
 
 use hugtak_lang::java::{
-    parse, parse_expression, print_java_ast, walk_expression, Expression, ExpressionKind,
-    JavaAstPrinterOptions, JavaVisitor,
+    Expression, ExpressionKind, JavaAstPrinterOptions, JavaVisitor, parse, parse_expression,
+    print_java_ast, walk_expression,
 };
 use rstest::rstest;
 
@@ -302,10 +302,12 @@ fn parses_var_lambda_parameters(#[case] source: &str, #[case] expected_names: Ve
             .collect::<Vec<_>>(),
         expected_names
     );
-    assert!(lambda
-        .parameters
-        .iter()
-        .all(|parameter| parameter.type_name.as_deref() == Some("var")));
+    assert!(
+        lambda
+            .parameters
+            .iter()
+            .all(|parameter| parameter.type_name.as_deref() == Some("var"))
+    );
 }
 
 #[test]

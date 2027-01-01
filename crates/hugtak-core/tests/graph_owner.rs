@@ -4,9 +4,9 @@ mod common;
 
 use std::sync::Arc;
 
-use hugtak_core::{set_behavior_other, Context, Graph, GraphObject, Parent, Relation, RelationRef};
+use hugtak_core::{Context, Graph, GraphObject, Parent, Relation, RelationRef, set_behavior_other};
 
-use common::{make_behavior, make_node, make_structure, MyType};
+use common::{MyType, make_behavior, make_node, make_structure};
 
 #[test]
 fn keeps_registered_objects_alive_and_frees_their_cycles_on_drop() {

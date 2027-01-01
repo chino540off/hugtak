@@ -7,7 +7,7 @@ use std::sync::Arc;
 use hugtak_core::{Context, GraphError, Parent, ParentRef, Relation, RelationRef};
 use rstest::rstest;
 
-use common::{context, make_behavior, make_node, make_structure, MyType};
+use common::{MyType, context, make_behavior, make_node, make_structure};
 
 fn parent_is(relation_parent: &Option<ParentRef>, expected: &ParentRef) -> bool {
     match (relation_parent, expected) {

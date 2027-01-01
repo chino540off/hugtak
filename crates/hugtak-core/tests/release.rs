@@ -6,11 +6,11 @@ mod common;
 use std::sync::Arc;
 
 use hugtak_core::{
-    set_structure_other, BehaviorRef, Context, Parent, ParentRef, Relation, StructureRef,
+    BehaviorRef, Context, Parent, ParentRef, Relation, StructureRef, set_structure_other,
 };
 use rstest::rstest;
 
-use common::{context, make_behavior, make_node, make_structure, MyType};
+use common::{MyType, context, make_behavior, make_node, make_structure};
 
 #[rstest]
 fn release_frees_a_graph_with_cycles_through_other(context: Context) {

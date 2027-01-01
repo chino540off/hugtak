@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use git2::{IndexAddOption, Repository, Signature};
 use hugtak_core::{Node, RelationRef};
-use hugtak_fs::{git, Directory, File, JavaFile};
+use hugtak_fs::{Directory, File, JavaFile, git};
 use rstest::{fixture, rstest};
 
 #[fixture]
