@@ -251,17 +251,42 @@ fn rejects_attaching_a_relation_under_its_own_descendant(context: Context) {
 }
 
 #[rstest]
-fn rejects_a_cycle_closed_through_an_other_target(context: Context) {
+fn allows_a_cycle_closed_through_an_other_target(context: Context) {
     // `edge` owns `target` through `other`, and `target` owns `holder`:
-    // attaching `edge` under `holder` would close target -> holder -> edge -> target.
+    // target -> holder -> edge -> target is a cycle through `other`, not a
+    // containment loop, so it is allowed.
     let (_target, target) = make_node("target");
     let (_holder, holder) = make_structure("holder", &context);
     target.attach(&holder).unwrap();
     let (_edge, edge) = make_structure("edge", &context);
     hugtak_core::set_structure_other(&edge, &target).unwrap();
 
-    assert_eq!(holder.attach(&edge), Err(GraphError::Cycle));
-    assert!(edge.parent().read().unwrap().is_none());
+    holder.attach(&edge).unwrap();
+
+    assert!(parent_is(
+        &edge.parent().read().unwrap(),
+        &ParentRef::structure(&holder)
+    ));
+}
+
+/// `class MyType { MyType create() { var ret = new MyType(); return ret; } }`
+#[rstest]
+fn models_a_method_returning_its_own_class(context: Context) {
+    let (_class, class) = make_node("MyType");
+    let (_create, create) = make_structure("create", &context);
+    let (_ret, ret) = make_structure("ret", &context);
+    let (_reference, reference) = make_behavior("return ret", &context);
+    hugtak_core::set_structure_other(&create, &class).unwrap();
+    hugtak_core::set_structure_other(&ret, &class).unwrap();
+    hugtak_core::set_behavior_other(&reference, &ret).unwrap();
+
+    class.attach(&create).unwrap();
+    create.attach(&ret).unwrap();
+    create.attach(&reference).unwrap();
+
+    assert_eq!(class.relations().read().unwrap().len(), 1);
+    assert_eq!(create.children().read().unwrap().len(), 2);
+    assert_eq!(class.clients().read().unwrap().len(), 2);
 }
 
 #[rstest]

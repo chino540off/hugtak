@@ -6,7 +6,6 @@
 extern crate self as hugtak_core;
 
 use std::any::Any;
-use std::collections::HashSet;
 use std::sync::{Arc, Mutex, OnceLock, RwLock, Weak};
 
 pub use hugtak_core_macros::{behavior, node, structure};
@@ -273,61 +272,39 @@ impl ParentChildren {
         }
     }
 
-    /// Objects this one keeps alive: its child relations and, for a
-    /// relation, its `other` target.
-    fn owned(&self) -> Result<Vec<Self>, GraphError> {
-        let mut owned: Vec<Self> = self
+    /// The relations this object contains.
+    fn children(&self) -> Result<Vec<Self>, GraphError> {
+        Ok(self
             .list()
             .read()
             .map_err(|_| GraphError::LockPoisoned)?
             .iter()
             .map(Self::from_relation)
-            .collect();
-        match self {
-            Self::Node(_) => {}
-            Self::Structure(value) => owned.push(Self::Node(
-                value
-                    .other()
-                    .read()
-                    .map_err(|_| GraphError::LockPoisoned)?
-                    .clone(),
-            )),
-            Self::Behavior(value) => owned.push(Self::Structure(
-                value
-                    .other()
-                    .read()
-                    .map_err(|_| GraphError::LockPoisoned)?
-                    .clone(),
-            )),
-        }
-        Ok(owned)
+            .collect())
     }
 }
 
-/// Whether making `relation` a child of `parent` would close a cycle of
-/// owning references, which would keep every object on it alive forever.
+/// Whether making `relation` a child of `parent` would make it its own
+/// ancestor: `parent` is `relation` itself or one of its descendants.
 ///
-/// Owning references are parent-to-child links and `other` targets, so the
-/// check walks both from `relation` and looks for `parent`. Each object is
-/// visited once, so the cost is bounded by the size of the graph owned by
-/// `relation`.
+/// Only parent-to-child links are followed. Cycles closed through `other`
+/// targets are allowed (a method returning its own class, a reference to a
+/// variable of the enclosing method, ...). A containment loop, on the other hand, would no
+/// longer be a tree: walks and `release` would never end. The cost is bounded
+/// by the size of the subtree under `relation`.
 fn would_create_cycle(parent: &ParentRef, relation: &RelationRef) -> Result<bool, GraphError> {
     let Some(parent) = parent_children(parent) else {
         // A dropped parent is reported by `append_child`; the placeholder
-        // root owns nothing that a relation could reach.
+        // root is never below a relation.
         return Ok(false);
     };
     let parent = parent.address();
-    let mut visited = HashSet::new();
     let mut pending = vec![ParentChildren::from_relation(relation)];
     while let Some(object) = pending.pop() {
-        let address = object.address();
-        if address == parent {
+        if object.address() == parent {
             return Ok(true);
         }
-        if visited.insert(address) {
-            pending.extend(object.owned()?);
-        }
+        pending.extend(object.children()?);
     }
     Ok(false)
 }
@@ -387,8 +364,8 @@ pub enum GraphError {
     ParentDropped,
     /// A graph lock was poisoned by a panic while it was held.
     LockPoisoned,
-    /// The parent is the relation itself, or is owned by it (through child
-    /// links or `other` targets): attaching would create an ownership cycle.
+    /// The parent is the relation itself or one of its descendants: the
+    /// relation would become its own ancestor.
     Cycle,
 }
 
@@ -399,7 +376,7 @@ impl std::fmt::Display for GraphError {
             Self::NotAttached => "relation is not attached to a parent",
             Self::ParentDropped => "parent of the relation is no longer alive",
             Self::LockPoisoned => "graph lock is poisoned",
-            Self::Cycle => "relation would own its own parent",
+            Self::Cycle => "relation would become its own ancestor",
         })
     }
 }
@@ -473,24 +450,20 @@ pub trait Parent {
     /// struct Person;
     /// #[structure]
     /// struct Car;
-    /// #[structure]
-    /// struct Road;
     /// #[behavior]
     /// struct Driving;
     ///
     /// let context = Context::new();
     /// let person: NodeRef = Person::new();
     /// let car: StructureRef = Car::new(&context)?;
-    /// let road: StructureRef = Road::new(&context)?;
-    /// let driving: BehaviorRef = Driving::new_with_other(&road)?;
+    /// let driving: BehaviorRef = Driving::new_with_other(&car)?;
     ///
     /// person.attach(&car)?; // structure under a node
-    /// car.attach(&driving)?; // behavior under a structure
+    /// car.attach(&driving)?; // behavior under the structure it targets
     ///
-    /// // `other` targets are owning references too: a behavior cannot be
-    /// // attached under the structure it targets.
-    /// let parked: BehaviorRef = Driving::new_with_other(&car)?;
-    /// assert_eq!(car.attach(&parked), Err(GraphError::Cycle));
+    /// // A relation cannot become its own ancestor.
+    /// let trip: StructureRef = Car::new(&context)?;
+    /// assert_eq!(trip.attach(&trip), Err(GraphError::Cycle));
     /// # Ok::<(), GraphError>(())
     /// ```
     ///
@@ -498,9 +471,9 @@ pub trait Parent {
     ///
     /// `AlreadyAttached` if the child already has a live parent (a child
     /// whose parent was dropped can be attached again), `Cycle` if `self` is
-    /// the child or is owned by it (through child links or `other` targets),
-    /// `ParentDropped` if `self` is no longer alive, and `LockPoisoned` if a
-    /// graph lock is poisoned.
+    /// the child or one of its descendants, `ParentDropped` if `self` is no
+    /// longer alive, and `LockPoisoned` if a graph lock is poisoned. Cycles
+    /// through `other` targets are allowed.
     fn attach<C>(&self, child: &C) -> Result<(), GraphError>
     where
         C: Relation + ?Sized,
@@ -623,7 +596,7 @@ fn attach_relation(parent: ParentRef, relation: RelationRef) -> Result<(), Graph
 /// other core graph mutations.
 ///
 /// Returns `GraphError::Cycle`, leaving the relation where it was, if the new
-/// parent is the relation itself or is owned by it.
+/// parent is the relation itself or one of its descendants.
 pub fn reparent_relation(parent: ParentRef, relation: RelationRef) -> Result<(), GraphError> {
     let _guard = mutation_lock()
         .lock()
