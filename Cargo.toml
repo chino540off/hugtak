@@ -11,6 +11,8 @@ members = [
 [workspace.package]
 edition = "2021"
 license = "MIT OR Apache-2.0"
+# Minimum supported Rust version; keep the `msrv` CI job in sync.
+rust-version = "1.82"
 version = "0.1.0"
 
 [workspace.dependencies]
